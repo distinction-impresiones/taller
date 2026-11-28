@@ -175,6 +175,14 @@
 
       <div class="card">
         <h3>2. Medida Requerida y Ajuste General</h3>
+              <div style="margin-bottom: 14px;">
+        <label style="font-size: 0.78rem; margin-bottom: 6px; display: block;">Ajuste Rápido por Hoja (Calcula medidas según el papel elegido):</label>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
+          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(1)">📄 Hoja Completa (1x)</button>
+          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(2)">🌗 Media Hoja (2x)</button>
+          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(4)">🪟 Cuarto de Hoja (4x)</button>
+        </div>
+      </div>
         <div class="grid-2">
           <div><label>Ancho Foto (cm)</label><input type="number" id="photoW" value="6" step="0.1"></div>
           <div><label>Alto Foto (cm)</label><input type="number" id="photoH" value="10" step="0.1"></div>
@@ -436,7 +444,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-    "var CACHE = 'imprenta-v7';",
+    "var CACHE = 'imprenta-v8';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1935,6 +1943,64 @@ document.getElementById('sendAuditWaBtn').onclick = function() {
     setTimeout(syncLockBranding, 250);
   });
 })();
+  function aplicarMedidaRapidaHoja(division) {
+    const formato = document.getElementById('paperSize').value;
+    let paperW = 215.9, paperH = 279.4;
+
+    if (formato === 'custom') {
+      const cw = document.getElementById('customW') || document.getElementById('customPaperW');
+      const ch = document.getElementById('customH') || document.getElementById('customPaperH');
+      paperW = cw ? (parseFloat(cw.value) || 215.9) : 215.9;
+      paperH = ch ? (parseFloat(ch.value) || 279.4) : 279.4;
+    } else {
+      const sep = formato.includes('x') ? 'x' : ',';
+      const parts = formato.split(sep);
+      paperW = parseFloat(parts.at(0)) || 215.9;
+      paperH = parseFloat(parts.at(1)) || 279.4;
+
+    }
+
+    const marginEl = document.getElementById('pageMargin') || document.getElementById('marginMm');
+    const gapEl = document.getElementById('gapMargin') || document.getElementById('gapMm');
+    const marginMm = marginEl ? (parseFloat(marginEl.value) || 0) : 5;
+    const gapMm = gapEl ? (parseFloat(gapEl.value) || 0) : 3;
+
+    const utilW = Math.max(10, paperW - (marginMm * 2));
+    const utilH = Math.max(10, paperH - (marginMm * 2));
+
+    let targetW_mm = utilW;
+    let targetH_mm = utilH;
+
+    if (division === 2) {
+      if (utilH >= utilW) {
+        targetW_mm = utilW;
+        targetH_mm = (utilH - gapMm) / 2;
+      } else {
+        targetW_mm = (utilW - gapMm) / 2;
+        targetH_mm = utilH;
+      }
+    } else if (division === 4) {
+      targetW_mm = (utilW - gapMm) / 2;
+      targetH_mm = (utilH - gapMm) / 2;
+    }
+
+    const finalW_cm = (Math.floor((targetW_mm - 0.1) * 10) / 100).toFixed(2);
+    const finalH_cm = (Math.floor((targetH_mm - 0.1) * 10) / 100).toFixed(2);
+
+    const wInput = document.getElementById('photoW');
+    const hInput = document.getElementById('photoH');
+    wInput.value = finalW_cm;
+    hInput.value = finalH_cm;
+
+    // Dispara los eventos para que la app actualice vista previa y conteo de hojas sola
+    wInput.dispatchEvent(new Event('input', { bubbles: true }));
+    hInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    if (typeof showToast === 'function') {
+      const nombres = { 1: 'Hoja Completa (1x)', 2: 'Media Hoja (2x)', 4: 'Cuarto de Hoja (4x)' };
+      showToast(`✅ ${nombres[division]}: ${finalW_cm} × ${finalH_cm} cm`);
+    }
+  }
 </script>
 </body>
 </html>
