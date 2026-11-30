@@ -163,10 +163,16 @@
           <option value="oficio">Oficio México (215.9 x 340.1 mm)</option>
           <option value="custom">Personalizado (mm)</option>
         </select>
-        <div id="customPaperBox" class="grid-2" style="display:none; margin-top:8px;">
+                <div id="customPaperBox" class="grid-2" style="display:none; margin-top:8px;">
           <div><label>Ancho Hoja (mm)</label><input type="number" id="customPaperW" value="215.9" step="0.1"></div>
           <div><label>Alto Hoja (mm)</label><input type="number" id="customPaperH" value="279.4" step="0.1"></div>
         </div>
+        <label>Orientación de la Hoja</label>
+        <div class="grid-2">
+          <button type="button" id="orientPortraitBtn" class="btn" style="margin-top:0; padding:9px; font-size:13px;" onclick="setPaperOrientation('portrait')">📄 Vertical</button>
+          <button type="button" id="orientLandscapeBtn" class="btn" style="margin-top:0; padding:9px; font-size:13px; background:var(--item-bg); color:var(--text); border:1px solid var(--border);" onclick="setPaperOrientation('landscape')">🖼️ Horizontal</button>
+        </div>
+
         <div class="grid-2">
           <div><label>Margen Hoja (mm)</label><input type="number" id="pageMargin" value="5" step="0.5"></div>
           <div><label>Separación Fotos (mm)</label><input type="number" id="gapMargin" value="3" step="0.5"></div>
@@ -232,9 +238,27 @@
         <input type="file" id="fileInput" multiple accept="image/*">
         <div id="loadedCount" style="font-size:13px; font-weight:700; color:#34c759; margin-top:8px;">Cargando sistema...</div>
         <button type="button" id="clearAllBtn" class="btn btn-red" style="display:none; margin-top:8px;">🗑️ Limpiar todas</button>
-        <div id="photoList" class="photo-list"></div>
+               <div id="photoList" class="photo-list"></div>
         <button type="button" id="calcBtn" class="btn">👁️ Calcular y Ver Vista Previa</button>
       </div>
+
+      <!-- Menú Flotante de Medida Individual por Imagen -->
+      <div id="customSizeModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:9998; align-items:center; justify-content:center; padding:15px;">
+        <div style="background:var(--card); color:var(--text); padding:20px; border-radius:16px; width:100%; max-width:340px; border:1px solid var(--border); box-shadow:0 12px 30px rgba(0,0,0,0.3);">
+          <div style="font-weight:800; font-size:16px; margin-bottom:4px;">📏 Medida Individual</div>
+          <div id="customSizePhotoName" style="font-size:12px; color:var(--subtext); margin-bottom:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+          <div class="grid-2">
+            <div><label>Ancho (cm)</label><input type="number" id="indPhotoW" step="0.1" min="0.5" placeholder="Ej. 18"></div>
+            <div><label>Alto (cm)</label><input type="number" id="indPhotoH" step="0.1" min="0.5" placeholder="Ej. 24"></div>
+          </div>
+          <div class="grid-2" style="margin-top:14px;">
+            <button type="button" id="resetIndSizeBtn" class="btn" style="margin:0; padding:10px; font-size:13px; background:var(--item-bg); color:var(--text); border:1px solid var(--border);">📐 Usar General</button>
+            <button type="button" id="saveIndSizeBtn" class="btn btn-green" style="margin:0; padding:10px; font-size:13px;">✅ Aplicar</button>
+          </div>
+          <button type="button" onclick="document.getElementById('customSizeModal').style.display='none'" class="btn btn-red" style="width:100%; margin-top:8px; padding:8px; font-size:13px;">Cancelar</button>
+        </div>
+      </div>
+
 
       <div class="card" id="previewSection" style="display:none;">
         <h3>4. Vista Previa, Cotización y Salida</h3>
@@ -444,7 +468,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-    "var CACHE = 'imprenta-v8';",
+    "var CACHE = 'imprenta-v9';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -663,8 +687,53 @@ function saveOrderToDB(record) {
 var uploadedPhotos = new Array();
 var currentLayout = null;
 var fileInput = document.getElementById('fileInput');
+var paperOrientation = 'portrait';
+var editingPhotoIdx = -1;
 var countLabel = document.getElementById('loadedCount');
-countLabel.innerText = 'Sistema v5 Activo - 0 imágenes cargadas';
+countLabel.innerText = 'Sistema v6 Activo - 0 imágenes cargadas';
+
+function setPaperOrientation(orient) {
+  paperOrientation = orient;
+  var btnP = document.getElementById('orientPortraitBtn');
+  var btnL = document.getElementById('orientLandscapeBtn');
+  if (orient === 'portrait') {
+    btnP.style.background = 'var(--primary)'; btnP.style.color = '#fff'; btnP.style.border = 'none';
+    btnL.style.background = 'var(--item-bg)'; btnL.style.color = 'var(--text)'; btnL.style.border = '1px solid var(--border)';
+  } else {
+    btnL.style.background = 'var(--primary)'; btnL.style.color = '#fff'; btnL.style.border = 'none';
+    btnP.style.background = 'var(--item-bg)'; btnP.style.color = 'var(--text)'; btnP.style.border = '1px solid var(--border)';
+  }
+}
+
+function openCustomSizeModal(idx) {
+  editingPhotoIdx = idx;
+  var item = uploadedPhotos.at(idx);
+  if (!item) return;
+  document.getElementById('customSizePhotoName').innerText = 'Imagen: ' + item.name;
+  document.getElementById('indPhotoW').value = item.customW || '';
+  document.getElementById('indPhotoH').value = item.customH || '';
+  document.getElementById('customSizeModal').style.display = 'flex';
+}
+
+document.getElementById('saveIndSizeBtn').onclick = function() {
+  if (editingPhotoIdx < 0) return;
+  var item = uploadedPhotos.at(editingPhotoIdx);
+  var w = parseFloat(document.getElementById('indPhotoW').value);
+  var h = parseFloat(document.getElementById('indPhotoH').value);
+  item.customW = (w > 0 && h > 0) ? w : null;
+  item.customH = (w > 0 && h > 0) ? h : null;
+  document.getElementById('customSizeModal').style.display = 'none';
+  renderPhotoList();
+};
+
+document.getElementById('resetIndSizeBtn').onclick = function() {
+  if (editingPhotoIdx < 0) return;
+  var item = uploadedPhotos.at(editingPhotoIdx);
+  item.customW = null;
+  item.customH = null;
+  document.getElementById('customSizeModal').style.display = 'none';
+  renderPhotoList();
+};
 
 fileInput.onchange = function() {
   var files = fileInput.files;
@@ -680,7 +749,7 @@ function readOneFile(file) {
   var url = URL.createObjectURL(file);
   var img = new Image();
   img.onload = function() {
-    uploadedPhotos.push({ id: Date.now() + Math.random(), name: file.name, src: url, img: img, copies: 1, fitOverride: 'default' });
+    uploadedPhotos.push({ id: Date.now() + Math.random(), name: file.name, src: url, img: img, copies: 1, fitOverride: 'default', customW: null, customH: null });
     countLabel.style.color = '#34c759';
     renderPhotoList();
   };
@@ -736,7 +805,14 @@ function buildPhotoRow(idx) {
   var info = document.createElement('div'); info.className = 'photo-info'; info.innerText = item.name;
   var ctrl = document.createElement('div'); ctrl.className = 'photo-controls';
 
+  var sizeBtn = document.createElement('button');
+  sizeBtn.type = 'button'; sizeBtn.className = 'btn-mini';
+  sizeBtn.style.background = (item.customW && item.customH) ? '#ff9500' : '#636366';
+  sizeBtn.innerText = (item.customW && item.customH) ? ('📏 ' + item.customW + '×' + item.customH + 'cm') : '📐 General';
+  sizeBtn.onclick = function() { openCustomSizeModal(idx); };
+
   var sel = document.createElement('select');
+
   var o1 = document.createElement('option'); o1.value = 'default'; o1.innerText = 'General';
   var o2 = document.createElement('option'); o2.value = 'cover'; o2.innerText = 'Rellenar';
   var o3 = document.createElement('option'); o3.value = 'contain'; o3.innerText = 'Completa';
@@ -755,8 +831,8 @@ function buildPhotoRow(idx) {
     var paper = getPaperDimensions('paperSize', 'customPaperW', 'customPaperH');
     var margin = parseFloat(document.getElementById('pageMargin').value) || 0;
     var gap = parseFloat(document.getElementById('gapMargin').value) || 0;
-    var itemW = (parseFloat(document.getElementById('photoW').value) || 6) * 10;
-    var itemH = (parseFloat(document.getElementById('photoH').value) || 10) * 10;
+    var itemW = (item.customW || parseFloat(document.getElementById('photoW').value) || 6) * 10;
+    var itemH = (item.customH || parseFloat(document.getElementById('photoH').value) || 10) * 10;
     var allowRotate = document.getElementById('autoRotate').value;
     var g = calculateBestGrid(paper.w, paper.h, margin, gap, itemW, itemH, allowRotate);
     if (g.total > 0) { item.copies = g.total; inp.value = g.total; }
@@ -766,19 +842,83 @@ function buildPhotoRow(idx) {
   del.type = 'button'; del.className = 'btn btn-red'; del.style.padding = '5px 8px'; del.style.marginTop = '0'; del.innerText = 'X';
   del.onclick = function() { uploadedPhotos.splice(idx, 1); renderPhotoList(); };
 
-  ctrl.appendChild(sel); ctrl.appendChild(inp); ctrl.appendChild(maxBtn); ctrl.appendChild(del);
+  ctrl.appendChild(sizeBtn); ctrl.appendChild(sel); ctrl.appendChild(inp); ctrl.appendChild(maxBtn); ctrl.appendChild(del);
+
   div.appendChild(thumb); div.appendChild(info); div.appendChild(ctrl);
   list.appendChild(div);
 }
 
 function getPaperDimensions(selId, custWId, custHId) {
   var val = document.getElementById(selId).value;
-  if (val === 'carta') return { w: 215.9, h: 279.4, label: 'Carta' };
-  if (val === 'tabloide') return { w: 279.4, h: 431.8, label: 'Tabloide' };
-  if (val === 'a3') return { w: 297.0, h: 420.0, label: 'A3' };
-  if (val === 'oficio') return { w: 215.9, h: 340.1, label: 'Oficio' };
-  return { w: parseFloat(document.getElementById(custWId).value) || 215.9, h: parseFloat(document.getElementById(custHId).value) || 279.4, label: 'Personalizado' };
+  var base = { w: 215.9, h: 279.4, label: 'Carta' };
+  if (val === 'tabloide') base = { w: 279.4, h: 431.8, label: 'Tabloide' };
+  else if (val === 'a3') base = { w: 297.0, h: 420.0, label: 'A3' };
+  else if (val === 'oficio') base = { w: 215.9, h: 340.1, label: 'Oficio' };
+  else if (val === 'custom') base = { w: parseFloat(document.getElementById(custWId).value) || 215.9, h: parseFloat(document.getElementById(custHId).value) || 279.4, label: 'Personalizado' };
+
+  if (paperOrientation === 'landscape') {
+    return { w: Math.max(base.w, base.h), h: Math.min(base.w, base.h), label: base.label + ' Horizontal' };
+  }
+  return { w: Math.min(base.w, base.h), h: Math.max(base.w, base.h), label: base.label + ' Vertical' };
 }
+
+function packMixedItemsIntoPages(items, paperW, paperH, margin, gap, allowRotate) {
+  var usableW = paperW - (margin * 2), usableH = paperH - (margin * 2);
+  var prepared = new Array();
+
+  for (var i = 0; i < items.length; i++) {
+    var it = items.at(i);
+    var w = it.wMm, h = it.hMm, rot = false;
+    if (allowRotate === 'auto') {
+      var fitNormal = (w <= usableW && h <= usableH);
+      var fitRot = (h <= usableW && w <= usableH);
+      if (!fitNormal && fitRot) { var t = w; w = h; h = t; rot = true; }
+      else if (fitNormal && fitRot) {
+        var nFit = Math.floor((usableW + gap) / (w + gap)) * Math.floor((usableH + gap) / (h + gap));
+        var rFit = Math.floor((usableW + gap) / (h + gap)) * Math.floor((usableH + gap) / (w + gap));
+        if (rFit > nFit) { var t2 = w; w = h; h = t2; rot = true; }
+      }
+    }
+    if (w > usableW || h > usableH) {
+      return { error: 'La imagen "' + it.name + '" (' + (it.wMm / 10) + '×' + (it.hMm / 10) + ' cm) no cabe en la hoja.' };
+    }
+    prepared.push({ img: it.img, fitOverride: it.fitOverride, w: w, h: h, rotated: rot });
+  }
+
+  prepared.sort(function(a, b) { return (b.h - a.h) || (b.w - a.w); });
+  var pages = new Array(), remaining = prepared.slice();
+
+  while (remaining.length > 0) {
+    var pagePlacements = new Array(), curY = 0;
+    var minX = usableW, minY = usableH, maxX = 0, maxY = 0;
+    while (remaining.length > 0) {
+      var firstIdx = -1;
+      for (var f = 0; f < remaining.length; f++) {
+        if (curY + remaining.at(f).h <= usableH + 0.01) { firstIdx = f; break; }
+      }
+      if (firstIdx === -1) break;
+      var shelfH = remaining.at(firstIdx).h, curX = 0, nextRemaining = new Array();
+      for (var k = 0; k < remaining.length; k++) {
+        var cand = remaining.at(k);
+        if (cand.h <= shelfH + 0.01 && curX + cand.w <= usableW + 0.01) {
+          pagePlacements.push({ img: cand.img, fitOverride: cand.fitOverride, x: curX, y: curY, w: cand.w, h: cand.h, rotated: cand.rotated });
+          if (curX < minX) minX = curX;
+          if (curY < minY) minY = curY;
+          if (curX + cand.w > maxX) maxX = curX + cand.w;
+          if (curY + cand.h > maxY) maxY = curY + cand.h;
+          curX += cand.w + gap;
+        } else { nextRemaining.push(cand); }
+      }
+      remaining = nextRemaining;
+      curY += shelfH + gap;
+    }
+    var offX = (paperW - (maxX - minX)) / 2, offY = (paperH - (maxY - minY)) / 2;
+    for (var p = 0; p < pagePlacements.length; p++) { pagePlacements.at(p).x += offX; pagePlacements.at(p).y += offY; }
+    pages.push(pagePlacements);
+  }
+  return { pages: pages };
+}
+
 
 function calculateBestGrid(paperW, paperH, margin, gap, itemW, itemH, allowRotate) {
   var usableW = paperW - (margin * 2), usableH = paperH - (margin * 2);
@@ -800,25 +940,29 @@ document.getElementById('calcBtn').onclick = function() {
   var paper = getPaperDimensions('paperSize', 'customPaperW', 'customPaperH');
   var margin = parseFloat(document.getElementById('pageMargin').value) || 0;
   var gap = parseFloat(document.getElementById('gapMargin').value) || 0;
-  var wCm = parseFloat(document.getElementById('photoW').value) || 6;
-  var hCm = parseFloat(document.getElementById('photoH').value) || 10;
+  var defWCm = parseFloat(document.getElementById('photoW').value) || 6;
+  var defHCm = parseFloat(document.getElementById('photoH').value) || 10;
   var allowRotate = document.getElementById('autoRotate').value;
-  var grid = calculateBestGrid(paper.w, paper.h, margin, gap, wCm * 10, hCm * 10, allowRotate);
-  if (grid.total === 0) { alert("La foto es más grande que la hoja."); return; }
 
-  var queue = new Array();
+  var queue = new Array(), hasCustomSizes = false;
   for (var i = 0; i < uploadedPhotos.length; i++) {
     var p = uploadedPhotos.at(i);
-    for (var c = 0; c < p.copies; c++) { queue.push({ img: p.img, fitOverride: p.fitOverride }); }
+    var useW = p.customW || defWCm, useH = p.customH || defHCm;
+    if (p.customW && p.customH) hasCustomSizes = true;
+    for (var c = 0; c < p.copies; c++) { queue.push({ img: p.img, name: p.name, fitOverride: p.fitOverride, wMm: useW * 10, hMm: useH * 10 }); }
   }
-  var pages = new Array();
-  for (var k = 0; k < queue.length; k += grid.total) { pages.push(queue.slice(k, k + grid.total)); }
 
-  currentLayout = { paper: paper, margin: margin, gap: gap, grid: grid, pages: pages, totalPhotos: queue.length, sizeText: wCm + 'x' + hCm + 'cm' };
+  var packed = packMixedItemsIntoPages(queue, paper.w, paper.h, margin, gap, allowRotate);
+  if (packed.error) { alert(packed.error); return; }
+  var pages = packed.pages;
+
+  var sizeDesc = hasCustomSizes ? (defWCm + 'x' + defHCm + 'cm + Medidas Mixtas') : (defWCm + 'x' + defHCm + 'cm');
+  currentLayout = { paper: paper, margin: margin, gap: gap, pages: pages, totalPhotos: queue.length, sizeText: sizeDesc };
+
   document.getElementById('statsBox').innerHTML =
     '<strong>Resumen de Imposición:</strong><br>' +
-    '• Total fotos: <strong>' + queue.length + '</strong> | Por hoja: <strong>' + grid.cols + ' × ' + grid.rows + ' (' + grid.total + ')</strong><br>' +
-    '• Orientación: <strong>' + (grid.rotated ? 'Girada 90° (Optimizada)' : 'Normal') + '</strong> | Hojas: <strong>' + pages.length + '</strong>';
+    '• Total fotos: <strong>' + queue.length + '</strong> | Formato: <strong>' + paper.label + '</strong><br>' +
+    '• Medidas: <strong>' + sizeDesc + '</strong> | Hojas necesarias: <strong>' + pages.length + '</strong>';
 
   var container = document.getElementById('previewContainer');
   container.innerHTML = '';
@@ -827,15 +971,14 @@ document.getElementById('calcBtn').onclick = function() {
     canvas.className = 'preview-page';
     var label = document.createElement('div');
     label.style.fontSize = '12px'; label.style.fontWeight = 'bold';
-    label.innerText = 'Hoja ' + (pg + 1) + ' de ' + pages.length;
+    label.innerText = 'Hoja ' + (pg + 1) + ' de ' + pages.length + ' (' + pages.at(pg).length + ' fotos)';
     container.appendChild(label); container.appendChild(canvas);
   }
   document.getElementById('previewSection').style.display = 'block';
   document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
 };
-
 function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark) {
-  var paper = layout.paper, gap = layout.gap, grid = layout.grid;
+  var paper = layout.paper;
   var globalFitMode = document.getElementById('fitMode').value;
   var lineStyle = document.getElementById('cutLineStyle').value;
   var lineColor = document.getElementById('cutLineColor').value;
@@ -847,24 +990,16 @@ function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  var totalGridW = (grid.cols * grid.cellW) + ((grid.cols - 1) * gap);
-  var totalGridH = (grid.rows * grid.cellH) + ((grid.rows - 1) * gap);
-  var startX = (paper.w - totalGridW) / 2;
-  var startY = (paper.h - totalGridH) / 2;
 
   for (var index = 0; index < pageItems.length; index++) {
     var entry = pageItems.at(index), img = entry.img;
     var activeFit = (entry.fitOverride && entry.fitOverride !== 'default') ? entry.fitOverride : globalFitMode;
-    var col = index % grid.cols, row = Math.floor(index / grid.cols);
-    var x = (startX + col * (grid.cellW + gap)) * pxPerMm;
-
-    var y = (startY + row * (grid.cellH + gap)) * pxPerMm;
-    var w = grid.cellW * pxPerMm, h = grid.cellH * pxPerMm;
+    var x = entry.x * pxPerMm, y = entry.y * pxPerMm, w = entry.w * pxPerMm, h = entry.h * pxPerMm;
 
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     var drawW = w, drawH = h;
     ctx.translate(x + w / 2, y + h / 2);
-    if (grid.rotated) { ctx.rotate(Math.PI / 2); drawW = h; drawH = w; }
+    if (entry.rotated) { ctx.rotate(Math.PI / 2); drawW = h; drawH = w; }
     var scale = (activeFit === 'cover') ? Math.max(drawW / img.width, drawH / img.height) : Math.min(drawW / img.width, drawH / img.height);
     var finalW = img.width * scale, finalH = img.height * scale;
     ctx.drawImage(img, -finalW / 2, -finalH / 2, finalW, finalH);
@@ -1944,21 +2079,9 @@ document.getElementById('sendAuditWaBtn').onclick = function() {
   });
 })();
   function aplicarMedidaRapidaHoja(division) {
-    const formato = document.getElementById('paperSize').value;
-    let paperW = 215.9, paperH = 279.4;
+    const dim = getPaperDimensions('paperSize', 'customPaperW', 'customPaperH');
+    let paperW = dim.w, paperH = dim.h;
 
-    if (formato === 'custom') {
-      const cw = document.getElementById('customW') || document.getElementById('customPaperW');
-      const ch = document.getElementById('customH') || document.getElementById('customPaperH');
-      paperW = cw ? (parseFloat(cw.value) || 215.9) : 215.9;
-      paperH = ch ? (parseFloat(ch.value) || 279.4) : 279.4;
-    } else {
-      const sep = formato.includes('x') ? 'x' : ',';
-      const parts = formato.split(sep);
-      paperW = parseFloat(parts.at(0)) || 215.9;
-      paperH = parseFloat(parts.at(1)) || 279.4;
-
-    }
 
     const marginEl = document.getElementById('pageMargin') || document.getElementById('marginMm');
     const gapEl = document.getElementById('gapMargin') || document.getElementById('gapMm');
