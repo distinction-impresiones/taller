@@ -173,11 +173,18 @@
           <button type="button" id="orientLandscapeBtn" class="btn" style="margin-top:0; padding:9px; font-size:13px; background:var(--item-bg); color:var(--text); border:1px solid var(--border);" onclick="setPaperOrientation('landscape')">🖼️ Horizontal</button>
         </div>
 
-        <div class="grid-2">
-          <div><label>Margen Hoja (mm)</label><input type="number" id="pageMargin" value="5" step="0.5"></div>
-          <div><label>Separación Fotos (mm)</label><input type="number" id="gapMargin" value="3" step="0.5"></div>
+               <div class="grid-2">
+          <div><label>Margen Hoja (mm)</label><input type="number" id="pageMargin" value="5" min="0" step="0.5"></div>
+          <div><label>Separación Fotos (mm)</label><input type="number" id="gapMargin" value="3" min="0" step="0.5"></div>
         </div>
-      </div>
+        <div style="margin-top:8px;">
+          <label>Alineación en la Hoja</label>
+          <select id="alignMode">
+            <option value="topleft" selected>Exacto a 5 mm (Superior-Izquierda, sin bordes gruesos)</option>
+            <option value="center">Centrado en la hoja (respetando margen mínimo)</option>
+          </select>
+        </div>
+
 
       <div class="card">
         <h3>2. Medida Requerida y Ajuste General</h3>
@@ -912,7 +919,10 @@ function packMixedItemsIntoPages(items, paperW, paperH, margin, gap, allowRotate
       remaining = nextRemaining;
       curY += shelfH + gap;
     }
-    var offX = (paperW - (maxX - minX)) / 2, offY = (paperH - (maxY - minY)) / 2;
+    var alignEl = document.getElementById('alignMode');
+    var isCenter = alignEl && alignEl.value === 'center';
+    var offX = isCenter ? (paperW - (maxX - minX)) / 2 : margin, offY = isCenter ? (paperH - (maxY - minY)) / 2 : margin;
+
     for (var p = 0; p < pagePlacements.length; p++) { pagePlacements.at(p).x += offX; pagePlacements.at(p).y += offY; }
     pages.push(pagePlacements);
   }
@@ -1064,109 +1074,187 @@ document.getElementById('whatsappQuoteBtn').onclick = function() {
     prompt('Copia este ticket:', msg);
   }
 };
-// 6. GENERADOR PDF NATIVO Y SALIDA DE IMÁGENES
-function buildPdfBlob(pagesCanvases, paperWMm, paperHMm) {
-  var ptW = (paperWMm / 25.4) * 72, ptH = (paperHMm / 25.4) * 72;
-  var encoder = new TextEncoder();
-  var chunks = new Array(), offsets = Array.of(0), currentOffset = 0;
-  var openBr = String.fromCharCode(91), closeBr = String.fromCharCode(93);
-  function pushStr(str) { var bytes = encoder.encode(str); chunks.push(bytes); currentOffset += bytes.length; }
-  function pushBytes(uint8) { chunks.push(uint8); currentOffset += uint8.length; }
-  function startObj(id) { offsets.push(currentOffset); pushStr(id + " 0 obj\n"); }
-  pushStr("%PDF-1.4\n");
-  startObj(1); pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-  var kidsRefs = new Array();
-  for (var i = 0; i < pagesCanvases.length; i++) { kidsRefs.push((3 + i * 3) + " 0 R"); }
-  startObj(2); pushStr("<< /Type /Pages /Kids " + openBr + kidsRefs.join(" ") + closeBr + " /Count " + pagesCanvases.length + " >>\nendobj\n");
-  for (var p = 0; p < pagesCanvases.length; p++) {
-    var canvas = pagesCanvases.at(p);
-    var pageObjId = 3 + p * 3, contentObjId = 4 + p * 3, imgObjId = 5 + p * 3;
-    var dataUrl = canvas.toDataURL('image/jpeg', 0.94);
-    var base64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
-    var binaryStr = atob(base64);
-    var imgBytes = new Uint8Array(binaryStr.length);
-    for (var b = 0; b < binaryStr.length; b++) { imgBytes.set(Uint8Array.of(binaryStr.charCodeAt(b)), b); }
-    startObj(pageObjId);
-    pushStr("<< /Type /Page /Parent 2 0 R /MediaBox " + openBr + "0 0 " + ptW.toFixed(2) + " " + ptH.toFixed(2) + closeBr + " /Resources << /XObject << /Im0 " + imgObjId + " 0 R >> >> /Contents " + contentObjId + " 0 R >>\nendobj\n");
-    var contentStream = "q " + ptW.toFixed(2) + " 0 0 " + ptH.toFixed(2) + " 0 0 cm /Im0 Do Q\n";
-    startObj(contentObjId); pushStr("<< /Length " + contentStream.length + " >>\nstream\n" + contentStream + "endstream\nendobj\n");
-    startObj(imgObjId);
-    pushStr("<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + imgBytes.length + " >>\nstream\n");
-    pushBytes(imgBytes); pushStr("\nendstream\nendobj\n");
+// 6. GENERADOR PDF NATIVO DE ALTA NITIDEZ (INCRUSTACIÓN DIRECTA SIN LÍMITE DE RAM)
+async function cropItemToNativeBytes(imgObj, itemWmm, itemHmm, encuadre, rotated, dpi) {
+  var srcImg = imgObj.img || imgObj;
+  var natW = srcImg.naturalWidth || srcImg.width;
+  var natH = srcImg.naturalHeight || srcImg.height;
+  var boxW = rotated ? itemHmm : itemWmm;
+  var boxH = rotated ? itemWmm : itemHmm;
+  var targetAspect = boxW / boxH;
+  var srcAspect = natW / natH;
+
+  var sx = 0, sy = 0, sw = natW, sh = natH;
+  if (encuadre === 'cover' || encuadre === 'fill') {
+    if (srcAspect > targetAspect) {
+      sw = Math.round(natH * targetAspect);
+      sx = Math.round((natW - sw) / 2);
+    } else if (srcAspect < targetAspect) {
+      sh = Math.round(natW / targetAspect);
+      sy = Math.round((natH - sh) / 2);
+    }
   }
-  var xrefOffset = currentOffset;
-  pushStr("xref\n0 " + offsets.length + "\n0000000000 65535 f \n");
-  for (var k = 1; k < offsets.length; k++) { pushStr(String(offsets.at(k)).padStart(10, '0') + " 00000 n \n"); }
-  pushStr("trailer\n<< /Size " + offsets.length + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF");
-  return new Blob(chunks, { type: 'application/pdf' });
+
+  // Resolución nativa exacta (en Alta Calidad conserva el 100% de píxeles originales de la foto)
+  var pxPerMm = dpi / 25.4;
+  var maxTargetW = Math.round(boxW * pxPerMm);
+  var maxTargetH = Math.round(boxH * pxPerMm);
+  var outW = (dpi >= 300) ? sw : Math.min(sw, Math.max(100, maxTargetW));
+  var outH = (dpi >= 300) ? sh : Math.min(sh, Math.max(100, maxTargetH));
+
+  var c = document.createElement('canvas');
+  c.width = rotated ? outH : outW;
+  c.height = rotated ? outW : outH;
+  var ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  if (rotated) {
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(srcImg, sx, sy, sw, sh, -outW / 2, -outH / 2, outW, outH);
+  } else {
+    ctx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, outW, outH);
+  }
+
+  var q = (dpi >= 300) ? 0.98 : (dpi >= 200 ? 0.90 : 0.78);
+  var blob = await new Promise(function(res) { c.toBlob(res, 'image/jpeg', q); });
+  var buf = await blob.arrayBuffer();
+  c.width = 0; c.height = 0;
+  return new Uint8Array(buf);
 }
 
-function processImagesJob(actionType) {
+async function buildNativePdfBlob(layout, dpi) {
+  var PDFLib = await ensurePdfLibEngine();
+  var pdfDoc = await PDFLib.PDFDocument.create();
+  var mmToPt = 72 / 25.4;
+  var ptW = layout.paper.w * mmToPt;
+  var ptH = layout.paper.h * mmToPt;
+
+  var globalFit = document.getElementById('fitMode').value || 'cover';
+  var lineStyle = document.getElementById('cutLineStyle').value || 'dashed';
+  var lineColorVal = document.getElementById('cutLineColor').value || '#000000';
+
+  var gColor = PDFLib.rgb(0.1, 0.1, 0.1);
+  if (lineColorVal.toLowerCase().indexOf('ff') === 1 || lineColorVal === 'red') gColor = PDFLib.rgb(0.85, 0.1, 0.1);
+  else if (lineColorVal === 'cyan' || lineColorVal === '#0071e3') gColor = PDFLib.rgb(0.0, 0.45, 0.88);
+  else if (lineColorVal.toLowerCase() === '#ffffff' || lineColorVal === 'white') gColor = PDFLib.rgb(0.95, 0.95, 0.95);
+
+  var embedCache = new Map();
+
+  for (var p = 0; p < layout.pages.length; p++) {
+    var pageItems = layout.pages.at(p);
+    var page = pdfDoc.addPage([ptW, ptH]);
+
+    for (var i = 0; i < pageItems.length; i++) {
+      var it = pageItems.at(i);
+      var activeFit = (it.fitOverride && it.fitOverride !== 'default') ? it.fitOverride : globalFit;
+
+      var xPt = it.x * mmToPt;
+      var wPt = it.w * mmToPt;
+      var hPt = it.h * mmToPt;
+      var yPt = ptH - ((it.y + it.h) * mmToPt);
+
+      if (it.img) {
+        var imgMap = embedCache.get(it.img);
+        if (!imgMap) { imgMap = {}; embedCache.set(it.img, imgMap); }
+        var cacheKey = it.w.toFixed(2) + '_' + it.h.toFixed(2) + '_' + (it.rotated ? 1 : 0) + '_' + activeFit + '_' + dpi;
+        var embeddedImg = imgMap[cacheKey];
+        if (!embeddedImg) {
+          var jpgBytes = await cropItemToNativeBytes(it.img, it.w, it.h, activeFit, !!it.rotated, dpi);
+          embeddedImg = await pdfDoc.embedJpg(jpgBytes);
+          imgMap[cacheKey] = embeddedImg;
+        }
+
+        if (activeFit === 'contain') {
+          var natRatio = embeddedImg.width / embeddedImg.height;
+          var boxRatio = wPt / hPt;
+          var drawW = wPt, drawH = hPt, drawX = xPt, drawY = yPt;
+          if (natRatio > boxRatio) {
+            drawH = wPt / natRatio;
+            drawY = yPt + (hPt - drawH) / 2;
+          } else {
+            drawW = hPt * natRatio;
+            drawX = xPt + (wPt - drawW) / 2;
+          }
+          page.drawImage(embeddedImg, { x: drawX, y: drawY, width: drawW, height: drawH });
+        } else {
+          page.drawImage(embeddedImg, { x: xPt, y: yPt, width: wPt, height: hPt });
+        }
+      }
+
+      if (lineStyle !== 'none') {
+        var dashArr = (lineStyle === 'dashed') ? [3, 2] : undefined;
+        page.drawRectangle({
+          x: xPt, y: yPt, width: wPt, height: hPt,
+          borderColor: gColor,
+          borderWidth: 0.45,
+          borderDashArray: dashArr
+        });
+      }
+    }
+  }
+
+  var pdfBytes = await pdfDoc.save();
+  return new Blob([pdfBytes], { type: 'application/pdf' });
+}
+
+async function processImagesJob(actionType) {
   if (!currentLayout) return;
   var price = parseFloat(document.getElementById('imgPriceInput').value) || 0;
   if (price <= 0) { alert("🔒 Debes ingresar el Precio Cobrado ($) antes de continuar."); return; }
 
   var clientName = document.getElementById('imgClientInput').value.trim() || 'Mostrador';
-  var dpi = parseInt(document.getElementById('dpiSelect').value);
+  var dpi = parseInt(document.getElementById('dpiSelect').value) || 300;
   var rawName = document.getElementById('pdfName').value.trim() || 'Pedido_Imprenta';
   var fileName = rawName.endsWith('.pdf') ? rawName : rawName + '.pdf';
 
   var btnP = document.getElementById('printBtn'), btnD = document.getElementById('downloadBtn'), loader = document.getElementById('imgLoader');
   btnP.disabled = true; btnD.disabled = true; loader.style.display = 'block';
 
-  setTimeout(function() {
-    try {
-      var paper = currentLayout.paper, pages = currentLayout.pages;
-      var renderDpi = (actionType === 'print') ? Math.min(dpi, 300) : dpi;
-      var pxPerMm = renderDpi / 25.4;
-      var canvases = new Array();
-      for (var i = 0; i < pages.length; i++) { canvases.push(renderSheetCanvas(pages.at(i), currentLayout, pxPerMm, false)); }
+  try {
+    var pdfBlob = await buildNativePdfBlob(currentLayout, dpi);
 
-      var pdfBlob = buildPdfBlob(canvases, paper.w, paper.h);
+    saveOrderToDB({
+      date: new Date().toLocaleString('es-MX'),
+      type: 'Imágenes (' + currentLayout.sizeText + ')',
+      client: clientName,
+      sheets: currentLayout.pages.length + ' hoja(s) ' + currentLayout.paper.label,
+      price: price,
+      fileName: fileName,
+      pdfBlob: pdfBlob
+    });
 
-      saveOrderToDB({
-        date: new Date().toLocaleString('es-MX'),
-        type: 'Imágenes (' + currentLayout.sizeText + ')',
-        client: clientName,
-        sheets: pages.length + ' hoja(s) ' + paper.label,
-        price: price,
-        fileName: fileName,
-        pdfBlob: pdfBlob
-      });
-
-      if (actionType === 'pdf') {
-        var link = document.createElement('a');
-        link.href = URL.createObjectURL(pdfBlob);
-        link.download = fileName;
-        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    if (actionType === 'pdf') {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(pdfBlob);
+      link.download = fileName;
+      document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    } else {
+      // Impresión directa abriendo el PDF vectorial/nativo (nunca sale en blanco en Tabloide/A3/Carta)
+      var blobUrl = URL.createObjectURL(pdfBlob);
+      var printWin = window.open(blobUrl, '_blank');
+      if (printWin) {
+        printWin.focus();
       } else {
-        var printArea = document.getElementById('printArea');
-        printArea.innerHTML = '';
-        document.getElementById('dynamicPageStyle').innerHTML = '@page { size: ' + paper.w + 'mm ' + paper.h + 'mm; margin: 0mm; }';
-        for (var p = 0; p < canvases.length; p++) {
-          var imgEl = document.createElement('img');
-          imgEl.className = 'print-sheet';
-          imgEl.src = canvases.at(p).toDataURL('image/jpeg', 0.95);
-          printArea.appendChild(imgEl);
-        }
-        setTimeout(function() { window.print(); }, 250);
+        var dlFallback = document.createElement('a');
+        dlFallback.href = blobUrl;
+        dlFallback.download = fileName;
+        document.body.appendChild(dlFallback); dlFallback.click(); document.body.removeChild(dlFallback);
       }
-
-      for (var j = 0; j < canvases.length; j++) { canvases.at(j).width = 0; canvases.at(j).height = 0; }
-    } catch (err) { alert("Error: " + err.message); }
-    finally { btnP.disabled = false; btnD.disabled = false; loader.style.display = 'none'; }
-  }, 150);
+    }
+  } catch (err) {
+    alert("Error al generar PDF: " + err.message);
+  } finally {
+    btnP.disabled = false; btnD.disabled = false; loader.style.display = 'none';
+  }
 }
 
-var isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-document.getElementById('printBtn').onclick = function() {
-  if (isIOSDevice) {
-    processImagesJob('pdf');
-  } else {
-    processImagesJob('print');
-  }
-};
+document.getElementById('printBtn').onclick = function() { processImagesJob('print'); };
 document.getElementById('downloadBtn').onclick = function() { processImagesJob('pdf'); };
+
 
 // 7. MÓDULO DE DOCUMENTOS Y COLA DE TRABAJO VECTORIAL (0 RAM EXTRA)
 var currentLoadedPdf = null;
