@@ -141,16 +141,53 @@
     .print-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
   }
 
+.mesa-desktop-grid, .mesa-desktop-side { display: contents; }
+@media (min-width: 820px) {
+  .mesa-desktop-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 14px;
+    align-items: start;
+  }
+  .mesa-desktop-grid > .canvas-wrapper {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 76vh;
+    max-height: 82vh;
+    margin: 0 !important;
+  }
+  .mesa-desktop-side {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: sticky;
+    top: 12px;
+  }
+  .mesa-desktop-side .studio-toolbar,
+  .mesa-desktop-side .floating-item-bar {
+    margin: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
 </style>
 <style id="dynamicPageStyle"></style>
 </head>
 <body>
 
-<div class="top-header">
+<div class="top-header" style="flex-wrap:wrap; gap:8px;">
   <div style="font-size:12px; font-weight:700; color:#34c759;">⚡ OFFLINE</div>
   <h1 class="brand-title" id="appCompanyTitle">Imposición Pro - Imprenta</h1>
-  <button type="button" class="theme-btn" id="themeToggleBtn">🌙 Oscuro</button>
+  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+    <button type="button" class="theme-btn" id="themeToggleBtn">🌙 Oscuro</button>
+    <button type="button" class="theme-btn" onclick="openChangePinUnlocked()" style="padding:6px 10px; font-size:12px;">🔑 PIN</button>
+    <button type="button" class="theme-btn" onclick="lockAppNow()" style="padding:6px 10px; font-size:12px; background:rgba(255,59,48,0.12); color:#ff3b30; border-color:rgba(255,59,48,0.3);">🔒 Bloquear</button>
+  </div>
 </div>
+
 
 <div class="app-shell">
   <!-- BARRA LATERAL -->
@@ -295,6 +332,9 @@
         </div>
         <div id="statsBox" class="stats-box"></div>
 
+    <div class="mesa-desktop-grid">
+      <div class="canvas-wrapper" id="previewContainer"></div>
+      <div class="mesa-desktop-side">
         <div class="studio-toolbar">
           <span style="font-size:12px; font-weight:700; color:var(--subtext);">👆 Toca y arrastra cualquier foto para moverla libremente o encimarla</span>
           <div style="display:flex; gap:6px; align-items:center;">
@@ -305,7 +345,6 @@
           </div>
         </div>
 
-        <div class="canvas-wrapper" id="previewContainer"></div>
 
         <!-- Barra Flotante de Edición de Imagen Seleccionada -->
         <div id="floatingItemBar" class="floating-item-bar">
@@ -329,6 +368,9 @@
           </div>
 
         </div>
+
+      </div>
+    </div>
 
         <!-- Herramientas previas al cobro -->
         <div class="grid-2 hide-in-studio" style="margin-top:12px;">
@@ -534,7 +576,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-                    "var CACHE = 'imprenta-v12';",
+                    "var CACHE = 'imprenta-v13';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1185,12 +1227,12 @@ document.getElementById('toggleStudioBtn').onclick = function() {
 };
 
 document.getElementById('zoomInBtn').onclick = function() {
-  studioZoomScale = Math.min(2.2, +(studioZoomScale + 0.15).toFixed(2));
+  studioZoomScale = Math.min(2.2, +(studioZoomScale + 0.05).toFixed(2));
   document.getElementById('zoomLevelLabel').innerText = Math.round(studioZoomScale * 100) + '%';
   rebuildInteractivePreview();
 };
 document.getElementById('zoomOutBtn').onclick = function() {
-  studioZoomScale = Math.max(0.6, +(studioZoomScale - 0.15).toFixed(2));
+  studioZoomScale = Math.max(0.5, +(studioZoomScale - 0.05).toFixed(2));
   document.getElementById('zoomLevelLabel').innerText = Math.round(studioZoomScale * 100) + '%';
   rebuildInteractivePreview();
 };
@@ -2382,10 +2424,6 @@ document.getElementById('sendAuditWaBtn').onclick = function() {
   </div>
 </div>
 
-<div class="security-floating-bar">
-  <button type="button" class="sec-float-btn" onclick="openChangePinUnlocked()" title="Cambiar PIN">🔑 PIN</button>
-  <button type="button" class="sec-float-btn" onclick="lockAppNow()" title="Bloquear aplicación">🔒 Bloquear</button>
-</div>
 <script>
 (function() {
   var MASTER_PIN = '202699';
