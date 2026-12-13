@@ -111,6 +111,24 @@
     .nav-btn.active { outline: 3px solid var(--text); }
   }
 
+  /* Mesa de Trabajo Interactiva y Modo Estudio Pantalla Completa */
+  .studio-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; background: var(--item-bg); padding: 10px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 10px; }
+  .studio-btn { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .studio-btn:active { transform: scale(0.96); }
+  .studio-btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .interactive-sheet { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .interactive-sheet:active { cursor: grabbing; }
+  .floating-item-bar { display: none; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; background: var(--card); border: 1.5px solid var(--primary); padding: 10px; border-radius: 14px; margin-top: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+  .floating-item-bar.visible { display: flex; }
+  body.studio-fullscreen { overflow: hidden; }
+  #previewSection.fullscreen-mode { position: fixed !important; inset: 0 !important; z-index: 99990 !important; margin: 0 !important; border-radius: 0 !important; display: flex !important; flex-direction: column !important; background: var(--bg) !important; padding: 10px !important; overflow: hidden !important; }
+  #previewSection.fullscreen-mode #statsBox,
+  #previewSection.fullscreen-mode .price-gate,
+  #previewSection.fullscreen-mode .hide-in-studio { display: none !important; }
+  #previewSection.fullscreen-mode #previewContainer { flex: 1 !important; max-height: none !important; height: 100% !important; justify-content: flex-start !important; overflow: auto !important; padding: 10px !important; }
+  #previewSection.fullscreen-mode canvas.preview-page { max-height: 74vh !important; width: auto !important; max-width: 96vw !important; }
+
+
   /* Impresión Directa */
   #printArea { display: none; }
     @media print {
@@ -267,29 +285,58 @@
       </div>
 
 
-      <div class="card" id="previewSection" style="display:none;">
-        <h3>4. Vista Previa, Cotización y Salida</h3>
+         <div class="card" id="previewSection" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:8px;">
+          <h3 style="margin:0; border:none; padding:0;">4. Mesa de Trabajo y Salida</h3>
+          <button type="button" id="toggleStudioBtn" class="studio-btn studio-btn-primary">⛶ Expandir Mesa (Pantalla Completa)</button>
+        </div>
         <div id="statsBox" class="stats-box"></div>
+
+        <div class="studio-toolbar">
+          <span style="font-size:12px; font-weight:700; color:var(--subtext);">👆 Toca y arrastra cualquier foto para moverla libremente o encimarla</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <label style="margin:0; font-size:11px;">Zoom:</label>
+            <button type="button" class="studio-btn" id="zoomOutBtn">➖</button>
+            <span id="zoomLevelLabel" style="font-size:12px; font-weight:800; min-width:38px; text-align:center;">100%</span>
+            <button type="button" class="studio-btn" id="zoomInBtn">➕</button>
+          </div>
+        </div>
+
         <div class="canvas-wrapper" id="previewContainer"></div>
 
+        <!-- Barra Flotante de Edición de Imagen Seleccionada -->
+        <div id="floatingItemBar" class="floating-item-bar">
+          <span id="selectedItemTitle" style="font-size:12px; font-weight:800; color:var(--primary); width:100%; text-align:center;">Imagen seleccionada</span>
+          <button type="button" class="studio-btn" id="layerFrontBtn" title="Traer al frente">⬆️ Al frente</button>
+          <button type="button" class="studio-btn" id="layerBackBtn" title="Enviar al fondo">⬇️ Al fondo</button>
+          <button type="button" class="studio-btn" id="itemRotateBtn" title="Rotar 90 grados">↻ Rotar</button>
+          <button type="button" class="studio-btn" id="itemScaleDownBtn" title="Reducir 5%">➖ Achicar</button>
+          <button type="button" class="studio-btn" id="itemScaleUpBtn" title="Ampliar 5%">➕ Agrandar</button>
+          <button type="button" class="studio-btn" id="nudgeUpBtn">↑</button>
+          <button type="button" class="studio-btn" id="nudgeDownBtn">↓</button>
+          <button type="button" class="studio-btn" id="nudgeLeftBtn">←</button>
+          <button type="button" class="studio-btn" id="nudgeRightBtn">→</button>
+        </div>
+
         <!-- Herramientas previas al cobro -->
-        <div class="grid-2" style="margin-top:12px;">
+        <div class="grid-2 hide-in-studio" style="margin-top:12px;">
+
           <button type="button" id="watermarkBtn" class="btn btn-orange">🖼️ Muestra Marca de Agua</button>
           <button type="button" id="whatsappQuoteBtn" class="btn" style="background:#25d366;">📲 Copiar Ticket WhatsApp</button>
         </div>
 
-        <div class="grid-2" style="margin-top:12px;">
+              <div class="grid-2 hide-in-studio" style="margin-top:12px;">
           <div>
             <label>Calidad de Salida</label>
-                                    <select id="dpiSelect">
-              <option value="1200">Calidad Alta (1200 DPI - Fina / Fotográfica)</option>
-              <option value="600" selected>Calidad Media (600 DPI - Normal / Estándar)</option>
+            <select id="dpiSelect">
+              <option value="1200" selected>Calidad Alta (Ultra HD Sin Pérdida - Brother Fotográfica)</option>
+              <option value="600">Calidad Media (600 DPI - HP / Láser Estándar)</option>
               <option value="300">Calidad Baja (300 DPI - Rápido / Borrador)</option>
             </select>
-
           </div>
           <div><label>Nombre del Archivo PDF</label><input type="text" id="pdfName" value="Pedido_Imprenta"></div>
         </div>
+
 
         <!-- Candado obligatorio de precio -->
         <div class="price-gate">
@@ -475,7 +522,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-    "var CACHE = 'imprenta-v9';",
+        "var CACHE = 'imprenta-v10';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -755,13 +802,26 @@ fileInput.onchange = function() {
 function readOneFile(file) {
   var url = URL.createObjectURL(file);
   var img = new Image();
-  img.onload = function() {
-    uploadedPhotos.push({ id: Date.now() + Math.random(), name: file.name, src: url, img: img, copies: 1, fitOverride: 'default', customW: null, customH: null });
-    countLabel.style.color = '#34c759';
-    renderPhotoList();
-  };
-  img.onerror = function() { alert('No se pudo cargar: ' + file.name + ' (usa JPG o PNG)'); };
-  img.src = url;
+  file.arrayBuffer().then(function(rawBuf) {
+    img.onload = function() {
+      uploadedPhotos.push({
+        id: Date.now() + Math.random(),
+        name: file.name,
+        mime: file.type || '',
+        rawBytes: new Uint8Array(rawBuf),
+        src: url,
+        img: img,
+        copies: 1,
+        fitOverride: 'default',
+        customW: null,
+        customH: null
+      });
+      countLabel.style.color = '#34c759';
+      renderPhotoList();
+    };
+    img.onerror = function() { alert('No se pudo cargar: ' + file.name + ' (usa JPG o PNG)'); };
+    img.src = url;
+  });
 }
 
 document.getElementById('paperSize').onchange = function() {
@@ -954,40 +1014,228 @@ document.getElementById('calcBtn').onclick = function() {
   var defHCm = parseFloat(document.getElementById('photoH').value) || 10;
   var allowRotate = document.getElementById('autoRotate').value;
 
-  var queue = new Array(), hasCustomSizes = false;
+   var queue = new Array(), hasCustomSizes = false;
   for (var i = 0; i < uploadedPhotos.length; i++) {
     var p = uploadedPhotos.at(i);
     var useW = p.customW || defWCm, useH = p.customH || defHCm;
     if (p.customW && p.customH) hasCustomSizes = true;
-    for (var c = 0; c < p.copies; c++) { queue.push({ img: p.img, name: p.name, fitOverride: p.fitOverride, wMm: useW * 10, hMm: useH * 10 }); }
+    for (var c = 0; c < p.copies; c++) {
+      queue.push({ img: p.img, rawBytes: p.rawBytes, mime: p.mime, name: p.name, fitOverride: p.fitOverride, wMm: useW * 10, hMm: useH * 10 });
+    }
   }
 
   var packed = packMixedItemsIntoPages(queue, paper.w, paper.h, margin, gap, allowRotate);
   if (packed.error) { alert(packed.error); return; }
   var pages = packed.pages;
 
+  for (var pgIdx = 0; pgIdx < pages.length; pgIdx++) {
+    var pgArr = pages.at(pgIdx);
+    for (var itIdx = 0; itIdx < pgArr.length; itIdx++) {
+      var placed = pgArr.at(itIdx);
+      for (var s = 0; s < queue.length; s++) {
+        if (queue.at(s).img === placed.img && !placed.rawBytes) {
+          placed.rawBytes = queue.at(s).rawBytes;
+          placed.mime = queue.at(s).mime;
+          placed.name = queue.at(s).name;
+          break;
+        }
+      }
+    }
+  }
+
   var sizeDesc = hasCustomSizes ? (defWCm + 'x' + defHCm + 'cm + Medidas Mixtas') : (defWCm + 'x' + defHCm + 'cm');
   currentLayout = { paper: paper, margin: margin, gap: gap, pages: pages, totalPhotos: queue.length, sizeText: sizeDesc };
+  selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
+  updateFloatingItemBar();
 
   document.getElementById('statsBox').innerHTML =
     '<strong>Resumen de Imposición:</strong><br>' +
     '• Total fotos: <strong>' + queue.length + '</strong> | Formato: <strong>' + paper.label + '</strong><br>' +
     '• Medidas: <strong>' + sizeDesc + '</strong> | Hojas necesarias: <strong>' + pages.length + '</strong>';
 
-  var container = document.getElementById('previewContainer');
-  container.innerHTML = '';
-  for (var pg = 0; pg < pages.length; pg++) {
-    var canvas = renderSheetCanvas(pages.at(pg), currentLayout, 4, false);
-    canvas.className = 'preview-page';
-    var label = document.createElement('div');
-    label.style.fontSize = '12px'; label.style.fontWeight = 'bold';
-    label.innerText = 'Hoja ' + (pg + 1) + ' de ' + pages.length + ' (' + pages.at(pg).length + ' fotos)';
-    container.appendChild(label); container.appendChild(canvas);
-  }
+  rebuildInteractivePreview();
   document.getElementById('previewSection').style.display = 'block';
   document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
 };
-function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark) {
+
+var selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
+var studioZoomScale = 1.0;
+
+function updateFloatingItemBar() {
+  var bar = document.getElementById('floatingItemBar');
+  if (!bar) return;
+  if (!currentLayout || selectedStudioItem.pageIdx < 0 || selectedStudioItem.itemIdx < 0) {
+    bar.classList.remove('visible');
+    return;
+  }
+  var pg = currentLayout.pages.at(selectedStudioItem.pageIdx);
+  var it = pg ? pg.at(selectedStudioItem.itemIdx) : null;
+  if (!it) { bar.classList.remove('visible'); return; }
+  document.getElementById('selectedItemTitle').innerText =
+    '📌 ' + (it.name || 'Imagen') + ' (' + (it.w / 10).toFixed(1) + '×' + (it.h / 10).toFixed(1) + ' cm) • Capa ' + (selectedStudioItem.itemIdx + 1) + ' de ' + pg.length;
+  bar.classList.add('visible');
+}
+
+function rebuildInteractivePreview() {
+  if (!currentLayout) return;
+  var container = document.getElementById('previewContainer');
+  container.innerHTML = '';
+  for (var pg = 0; pg < currentLayout.pages.length; pg++) {
+    (function(pageIndex) {
+      var canvas = renderSheetCanvas(currentLayout.pages.at(pageIndex), currentLayout, 4, false, pageIndex);
+      canvas.className = 'preview-page interactive-sheet';
+      canvas.style.transform = 'scale(' + studioZoomScale + ')';
+      canvas.style.transformOrigin = 'top center';
+      attachCanvasDragEvents(canvas, pageIndex);
+
+      var label = document.createElement('div');
+      label.style.fontSize = '12px'; label.style.fontWeight = 'bold';
+      label.innerText = 'Hoja ' + (pageIndex + 1) + ' de ' + currentLayout.pages.length + ' (' + currentLayout.pages.at(pageIndex).length + ' fotos)';
+      container.appendChild(label);
+      container.appendChild(canvas);
+    })(pg);
+  }
+  updateFloatingItemBar();
+}
+
+function attachCanvasDragEvents(canvas, pageIndex) {
+  var dragging = false;
+  var dragOffsetX = 0, dragOffsetY = 0;
+
+  function getPointerMm(ev) {
+    var rect = canvas.getBoundingClientRect();
+    var clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    var clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    var xMm = ((clientX - rect.left) / rect.width) * currentLayout.paper.w;
+    var yMm = ((clientY - rect.top) / rect.height) * currentLayout.paper.h;
+    return { x: xMm, y: yMm };
+  }
+
+  function onStart(ev) {
+    var pt = getPointerMm(ev);
+    var items = currentLayout.pages.at(pageIndex);
+    var hitIdx = -1;
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items.at(i);
+      if (pt.x >= it.x && pt.x <= it.x + it.w && pt.y >= it.y && pt.y <= it.y + it.h) {
+        hitIdx = i;
+        break;
+      }
+    }
+    if (hitIdx >= 0) {
+      if (ev.cancelable) ev.preventDefault();
+      selectedStudioItem = { pageIdx: pageIndex, itemIdx: hitIdx };
+      var chosen = items.at(hitIdx);
+      dragging = true;
+      dragOffsetX = pt.x - chosen.x;
+      dragOffsetY = pt.y - chosen.y;
+      redrawSingleSheet(canvas, pageIndex);
+      updateFloatingItemBar();
+    } else {
+      selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
+      redrawSingleSheet(canvas, pageIndex);
+      updateFloatingItemBar();
+    }
+  }
+
+  function onMove(ev) {
+    if (!dragging || selectedStudioItem.pageIdx !== pageIndex || selectedStudioItem.itemIdx < 0) return;
+    if (ev.cancelable) ev.preventDefault();
+    var pt = getPointerMm(ev);
+    var it = currentLayout.pages.at(pageIndex).at(selectedStudioItem.itemIdx);
+    it.x = Math.max(0, Math.min(currentLayout.paper.w - it.w, pt.x - dragOffsetX));
+    it.y = Math.max(0, Math.min(currentLayout.paper.h - it.h, pt.y - dragOffsetY));
+    redrawSingleSheet(canvas, pageIndex);
+  }
+
+  function onEnd() { dragging = false; }
+
+  canvas.addEventListener('mousedown', onStart);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onEnd);
+  canvas.addEventListener('touchstart', onStart, { passive: false });
+  canvas.addEventListener('touchmove', onMove, { passive: false });
+  canvas.addEventListener('touchend', onEnd);
+}
+
+function redrawSingleSheet(targetCanvas, pageIndex) {
+  var fresh = renderSheetCanvas(currentLayout.pages.at(pageIndex), currentLayout, 4, false, pageIndex);
+  targetCanvas.width = fresh.width;
+  targetCanvas.height = fresh.height;
+  targetCanvas.getContext('2d').drawImage(fresh, 0, 0);
+}
+
+document.getElementById('toggleStudioBtn').onclick = function() {
+  var sec = document.getElementById('previewSection');
+  var isFull = sec.classList.toggle('fullscreen-mode');
+  document.body.classList.toggle('studio-fullscreen', isFull);
+  this.innerText = isFull ? '✅ Listo / Cerrar Mesa' : '⛶ Expandir Mesa (Pantalla Completa)';
+};
+
+document.getElementById('zoomInBtn').onclick = function() {
+  studioZoomScale = Math.min(2.2, +(studioZoomScale + 0.15).toFixed(2));
+  document.getElementById('zoomLevelLabel').innerText = Math.round(studioZoomScale * 100) + '%';
+  rebuildInteractivePreview();
+};
+document.getElementById('zoomOutBtn').onclick = function() {
+  studioZoomScale = Math.max(0.6, +(studioZoomScale - 0.15).toFixed(2));
+  document.getElementById('zoomLevelLabel').innerText = Math.round(studioZoomScale * 100) + '%';
+  rebuildInteractivePreview();
+};
+
+function mutateSelectedItem(fn) {
+  if (!currentLayout || selectedStudioItem.pageIdx < 0 || selectedStudioItem.itemIdx < 0) return;
+  var items = currentLayout.pages.at(selectedStudioItem.pageIdx);
+  var idx = selectedStudioItem.itemIdx;
+  fn(items, idx);
+  rebuildInteractivePreview();
+}
+
+document.getElementById('layerFrontBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    if (idx < items.length - 1) {
+      var moved = items.splice(idx, 1)[0];
+      items.push(moved);
+      selectedStudioItem.itemIdx = items.length - 1;
+    }
+  });
+};
+document.getElementById('layerBackBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    if (idx > 0) {
+      var moved = items.splice(idx, 1)[0];
+      items.unshift(moved);
+      selectedStudioItem.itemIdx = 0;
+    }
+  });
+};
+document.getElementById('itemRotateBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    var tmp = it.w; it.w = it.h; it.h = tmp;
+    it.rotated = !it.rotated;
+  });
+};
+document.getElementById('itemScaleUpBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    it.w = +(it.w * 1.05).toFixed(2);
+    it.h = +(it.h * 1.05).toFixed(2);
+  });
+};
+document.getElementById('itemScaleDownBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    it.w = Math.max(5, +(it.w * 0.95).toFixed(2));
+    it.h = Math.max(5, +(it.h * 0.95).toFixed(2));
+  });
+};
+document.getElementById('nudgeUpBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).y = Math.max(0, items.at(idx).y - 1); }); };
+document.getElementById('nudgeDownBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).y += 1; }); };
+document.getElementById('nudgeLeftBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).x = Math.max(0, items.at(idx).x - 1); }); };
+document.getElementById('nudgeRightBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).x += 1; }); };
+
+function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark, pageIndex) {
   var paper = layout.paper;
   var globalFitMode = document.getElementById('fitMode').value;
   var lineStyle = document.getElementById('cutLineStyle').value;
@@ -1000,6 +1248,15 @@ function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  if (!addWatermark && layout.margin > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0, 113, 227, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    var mPx = layout.margin * pxPerMm;
+    ctx.strokeRect(mPx, mPx, canvas.width - mPx * 2, canvas.height - mPx * 2);
+    ctx.restore();
+  }
 
   for (var index = 0; index < pageItems.length; index++) {
     var entry = pageItems.at(index), img = entry.img;
@@ -1020,7 +1277,17 @@ function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark) {
       if (lineStyle === 'dashed') ctx.setLineDash(Array.of(pxPerMm * 2, pxPerMm * 1.5));
       ctx.strokeRect(x, y, w, h); ctx.restore();
     }
+
+    if (!addWatermark && typeof pageIndex === 'number' && selectedStudioItem.pageIdx === pageIndex && selectedStudioItem.itemIdx === index) {
+      ctx.save();
+      ctx.strokeStyle = '#0071e3';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
   }
+
+
 
   if (appConfig.printSeal && !addWatermark) {
     drawQualitySeal(ctx, canvas.width, canvas.height, pxPerMm);
@@ -1074,58 +1341,57 @@ document.getElementById('whatsappQuoteBtn').onclick = function() {
     prompt('Copia este ticket:', msg);
   }
 };
-// 6. GENERADOR PDF NATIVO DE ALTA NITIDEZ (INCRUSTACIÓN DIRECTA SIN LÍMITE DE RAM)
-async function cropItemToNativeBytes(imgObj, itemWmm, itemHmm, encuadre, rotated, dpi) {
-  var srcImg = imgObj.img || imgObj;
-  var natW = srcImg.naturalWidth || srcImg.width;
-  var natH = srcImg.naturalHeight || srcImg.height;
-  var boxW = rotated ? itemHmm : itemWmm;
-  var boxH = rotated ? itemWmm : itemHmm;
-  var targetAspect = boxW / boxH;
-  var srcAspect = natW / natH;
-
-  var sx = 0, sy = 0, sw = natW, sh = natH;
-  if (encuadre === 'cover' || encuadre === 'fill') {
-    if (srcAspect > targetAspect) {
-      sw = Math.round(natH * targetAspect);
-      sx = Math.round((natW - sw) / 2);
-    } else if (srcAspect < targetAspect) {
-      sh = Math.round(natW / targetAspect);
-      sy = Math.round((natH - sh) / 2);
-    }
+// 6. GENERADOR PDF ULTRA HD SIN PÉRDIDA (INYECCIÓN DIRECTA DE BYTES ORIGINALES)
+function detectImageFormat(bytes, mime) {
+  if (bytes && bytes.length >= 4) {
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'jpg';
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'png';
   }
+  var m = (mime || '').toLowerCase();
+  if (m.indexOf('png') >= 0) return 'png';
+  if (m.indexOf('jpeg') >= 0 || m.indexOf('jpg') >= 0) return 'jpg';
+  return 'other';
+}
 
-  // Resolución nativa exacta (en Alta Calidad conserva el 100% de píxeles originales de la foto)
-  var pxPerMm = dpi / 25.4;
-  var maxTargetW = Math.round(boxW * pxPerMm);
-  var maxTargetH = Math.round(boxH * pxPerMm);
-  var outW = (dpi >= 300) ? sw : Math.min(sw, Math.max(100, maxTargetW));
-  var outH = (dpi >= 300) ? sh : Math.min(sh, Math.max(100, maxTargetH));
-
+async function convertToLosslessPngBytes(srcImg) {
+  var w = srcImg.naturalWidth || srcImg.width;
+  var h = srcImg.naturalHeight || srcImg.height;
   var c = document.createElement('canvas');
-  c.width = rotated ? outH : outW;
-  c.height = rotated ? outW : outH;
+  c.width = w;
+  c.height = h;
   var ctx = c.getContext('2d');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, c.width, c.height);
-
-  if (rotated) {
-    ctx.translate(c.width / 2, c.height / 2);
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(srcImg, sx, sy, sw, sh, -outW / 2, -outH / 2, outW, outH);
-  } else {
-    ctx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, outW, outH);
-  }
-
-  var q = (dpi >= 300) ? 0.98 : (dpi >= 200 ? 0.90 : 0.78);
-  var blob = await new Promise(function(res) { c.toBlob(res, 'image/jpeg', q); });
+  ctx.drawImage(srcImg, 0, 0, w, h);
+  var blob = await new Promise(function(res) { c.toBlob(res, 'image/png'); });
   var buf = await blob.arrayBuffer();
   c.width = 0; c.height = 0;
   return new Uint8Array(buf);
 }
 
+async function renderScaledJpgBytes(srcImg, boxWmm, boxHmm, rotated, dpi) {
+  var natW = srcImg.naturalWidth || srcImg.width;
+  var natH = srcImg.naturalHeight || srcImg.height;
+  var targetWmm = rotated ? boxHmm : boxWmm;
+  var targetHmm = rotated ? boxWmm : boxHmm;
+  var pxPerMm = dpi / 25.4;
+  var outW = Math.min(natW, Math.max(120, Math.round(targetWmm * pxPerMm)));
+  var outH = Math.min(natH, Math.max(120, Math.round(targetHmm * pxPerMm)));
+
+  var c = document.createElement('canvas');
+  c.width = outW;
+  c.height = outH;
+  var ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(srcImg, 0, 0, outW, outH);
+
+  var q = (dpi >= 600) ? 0.96 : 0.85;
+  var blob = await new Promise(function(res) { c.toBlob(res, 'image/jpeg', q); });
+  var buf = await blob.arrayBuffer();
+  c.width = 0; c.height = 0;
+  return new Uint8Array(buf);
+}
 async function buildNativePdfBlob(layout, dpi) {
   var PDFLib = await ensurePdfLibEngine();
   var pdfDoc = await PDFLib.PDFDocument.create();
@@ -1139,10 +1405,10 @@ async function buildNativePdfBlob(layout, dpi) {
 
   var gColor = PDFLib.rgb(0.1, 0.1, 0.1);
   if (lineColorVal.toLowerCase().indexOf('ff') === 1 || lineColorVal === 'red') gColor = PDFLib.rgb(0.85, 0.1, 0.1);
-  else if (lineColorVal === 'cyan' || lineColorVal === '#0071e3') gColor = PDFLib.rgb(0.0, 0.45, 0.88);
-  else if (lineColorVal.toLowerCase() === '#ffffff' || lineColorVal === 'white') gColor = PDFLib.rgb(0.95, 0.95, 0.95);
+  else if (lineColorVal === 'cyan' || lineColorVal === '#0066ff') gColor = PDFLib.rgb(0.0, 0.45, 0.88);
+  else if (lineColorVal.toLowerCase() === '#00a859') gColor = PDFLib.rgb(0.0, 0.66, 0.35);
 
-  var embedCache = new Map();
+  var rawEmbedCache = new Map();
 
   for (var p = 0; p < layout.pages.length; p++) {
     var pageItems = layout.pages.at(p);
@@ -1158,20 +1424,36 @@ async function buildNativePdfBlob(layout, dpi) {
       var yPt = ptH - ((it.y + it.h) * mmToPt);
 
       if (it.img) {
-        var imgMap = embedCache.get(it.img);
-        if (!imgMap) { imgMap = {}; embedCache.set(it.img, imgMap); }
-        var cacheKey = it.w.toFixed(2) + '_' + it.h.toFixed(2) + '_' + (it.rotated ? 1 : 0) + '_' + activeFit + '_' + dpi;
-        var embeddedImg = imgMap[cacheKey];
-        if (!embeddedImg) {
-          var jpgBytes = await cropItemToNativeBytes(it.img, it.w, it.h, activeFit, !!it.rotated, dpi);
-          embeddedImg = await pdfDoc.embedJpg(jpgBytes);
-          imgMap[cacheKey] = embeddedImg;
+        var embeddedImg = null;
+
+        if (dpi >= 1200) {
+          embeddedImg = rawEmbedCache.get(it.img);
+          if (!embeddedImg) {
+            var fmt = detectImageFormat(it.rawBytes, it.mime);
+            if (fmt === 'jpg' && it.rawBytes) {
+              embeddedImg = await pdfDoc.embedJpg(it.rawBytes);
+            } else if (fmt === 'png' && it.rawBytes) {
+              embeddedImg = await pdfDoc.embedPng(it.rawBytes);
+            } else {
+              var pngLossless = await convertToLosslessPngBytes(it.img);
+              embeddedImg = await pdfDoc.embedPng(pngLossless);
+            }
+            rawEmbedCache.set(it.img, embeddedImg);
+          }
+        } else {
+          var scaledBytes = await renderScaledJpgBytes(it.img, it.w, it.h, !!it.rotated, dpi);
+          embeddedImg = await pdfDoc.embedJpg(scaledBytes);
         }
 
+        var natW = embeddedImg.width;
+        var natH = embeddedImg.height;
+        var effNatW = it.rotated ? natH : natW;
+        var effNatH = it.rotated ? natW : natH;
+        var natRatio = effNatW / effNatH;
+        var boxRatio = wPt / hPt;
+
+        var drawW = wPt, drawH = hPt, drawX = xPt, drawY = yPt;
         if (activeFit === 'contain') {
-          var natRatio = embeddedImg.width / embeddedImg.height;
-          var boxRatio = wPt / hPt;
-          var drawW = wPt, drawH = hPt, drawX = xPt, drawY = yPt;
           if (natRatio > boxRatio) {
             drawH = wPt / natRatio;
             drawY = yPt + (hPt - drawH) / 2;
@@ -1179,10 +1461,45 @@ async function buildNativePdfBlob(layout, dpi) {
             drawW = hPt * natRatio;
             drawX = xPt + (wPt - drawW) / 2;
           }
-          page.drawImage(embeddedImg, { x: drawX, y: drawY, width: drawW, height: drawH });
         } else {
-          page.drawImage(embeddedImg, { x: xPt, y: yPt, width: wPt, height: hPt });
+          if (natRatio > boxRatio) {
+            drawW = hPt * natRatio;
+            drawX = xPt - (drawW - wPt) / 2;
+          } else {
+            drawH = wPt / natRatio;
+            drawY = yPt - (drawH - hPt) / 2;
+          }
         }
+
+        page.pushOperators(
+          PDFLib.pushGraphicsState(),
+          PDFLib.moveTo(xPt, yPt),
+          PDFLib.lineTo(xPt + wPt, yPt),
+          PDFLib.lineTo(xPt + wPt, yPt + hPt),
+          PDFLib.lineTo(xPt, yPt + hPt),
+          PDFLib.closePath(),
+          PDFLib.clip(),
+          PDFLib.endPath()
+        );
+
+        if (it.rotated) {
+          page.drawImage(embeddedImg, {
+            x: drawX + drawW,
+            y: drawY,
+            width: drawH,
+            height: drawW,
+            rotate: PDFLib.degrees(90)
+          });
+        } else {
+          page.drawImage(embeddedImg, {
+            x: drawX,
+            y: drawY,
+            width: drawW,
+            height: drawH
+          });
+        }
+
+        page.pushOperators(PDFLib.popGraphicsState());
       }
 
       if (lineStyle !== 'none') {
