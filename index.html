@@ -315,7 +315,16 @@
           <button type="button" class="studio-btn" id="nudgeUpBtn">↑</button>
           <button type="button" class="studio-btn" id="nudgeDownBtn">↓</button>
           <button type="button" class="studio-btn" id="nudgeLeftBtn">←</button>
-          <button type="button" class="studio-btn" id="nudgeRightBtn">→</button>
+                    <button type="button" class="studio-btn" id="nudgeRightBtn">→</button>
+          <div style="width:100%; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:6px; padding-top:6px; border-top:1px dashed var(--border);">
+            <button type="button" class="studio-btn" id="trimWhiteBtn" style="background:rgba(0,113,227,0.12); border-color:var(--primary); color:var(--primary);">✂️ Quitar blanco</button>
+            <button type="button" class="studio-btn" id="stretchWDownBtn">↔ -Ancho</button>
+            <button type="button" class="studio-btn" id="stretchWUpBtn">↔ +Ancho</button>
+            <button type="button" class="studio-btn" id="stretchHDownBtn">↕ -Alto</button>
+            <button type="button" class="studio-btn" id="stretchHUpBtn">↕ +Alto</button>
+            <button type="button" class="studio-btn" id="resetItemEditBtn">↺ Original</button>
+          </div>
+
         </div>
 
         <!-- Herramientas previas al cobro -->
@@ -522,7 +531,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-        "var CACHE = 'imprenta-v10';",
+              "var CACHE = 'imprenta-v11';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1234,6 +1243,82 @@ document.getElementById('nudgeUpBtn').onclick = function() { mutateSelectedItem(
 document.getElementById('nudgeDownBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).y += 1; }); };
 document.getElementById('nudgeLeftBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).x = Math.max(0, items.at(idx).x - 1); }); };
 document.getElementById('nudgeRightBtn').onclick = function() { mutateSelectedItem(function(items, idx) { items.at(idx).x += 1; }); };
+document.getElementById('stretchWUpBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    if (!it.origW) { it.origW = it.w; it.origH = it.h; }
+    it.w = +(it.w + 5).toFixed(2);
+  });
+};
+document.getElementById('stretchWDownBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    if (!it.origW) { it.origW = it.w; it.origH = it.h; }
+    it.w = Math.max(5, +(it.w - 5).toFixed(2));
+  });
+};
+document.getElementById('stretchHUpBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    if (!it.origW) { it.origW = it.w; it.origH = it.h; }
+    it.h = +(it.h + 5).toFixed(2);
+  });
+};
+document.getElementById('stretchHDownBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    if (!it.origW) { it.origW = it.w; it.origH = it.h; }
+    it.h = Math.max(5, +(it.h - 5).toFixed(2));
+  });
+};
+document.getElementById('resetItemEditBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    if (it.origW && it.origH) { it.w = it.origW; it.h = it.origH; }
+    delete it.cropRect;
+  });
+};
+document.getElementById('trimWhiteBtn').onclick = function() {
+  mutateSelectedItem(function(items, idx) {
+    var it = items.at(idx);
+    var img = it.img;
+    if (!img) return;
+    if (!it.origW) { it.origW = it.w; it.origH = it.h; }
+    var iw = img.naturalWidth || img.width;
+    var ih = img.naturalHeight || img.height;
+    var c = document.createElement('canvas');
+    var scale = Math.min(1, 1000 / Math.max(iw, ih));
+    c.width = Math.max(1, Math.round(iw * scale));
+    c.height = Math.max(1, Math.round(ih * scale));
+    var cx = c.getContext('2d');
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    var data = cx.getImageData(0, 0, c.width, c.height).data;
+    var minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+    for (var y = 0; y < c.height; y++) {
+      for (var x = 0; x < c.width; x++) {
+        var i = (y * c.width + x) * 4;
+        if (data[i + 3] > 15 && (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245)) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      var pad = 2;
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(c.width - 1, maxX + pad);
+      maxY = Math.min(c.height - 1, maxY + pad);
+      var sx = minX / c.width, sy = minY / c.height;
+      var sw = (maxX - minX + 1) / c.width, sh = (maxY - minY + 1) / c.height;
+      it.cropRect = { sx: sx, sy: sy, sw: sw, sh: sh };
+      var newRatio = (iw * sw) / (ih * sh);
+      it.h = +(it.w / newRatio).toFixed(2);
+    }
+  });
+};
 
 function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark, pageIndex) {
   var paper = layout.paper;
@@ -1267,9 +1352,21 @@ function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark, pageIndex) 
     var drawW = w, drawH = h;
     ctx.translate(x + w / 2, y + h / 2);
     if (entry.rotated) { ctx.rotate(Math.PI / 2); drawW = h; drawH = w; }
-    var scale = (activeFit === 'cover') ? Math.max(drawW / img.width, drawH / img.height) : Math.min(drawW / img.width, drawH / img.height);
-    var finalW = img.width * scale, finalH = img.height * scale;
-    ctx.drawImage(img, -finalW / 2, -finalH / 2, finalW, finalH);
+        var sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (entry.cropRect) {
+      sx = Math.round(img.width * entry.cropRect.sx);
+      sy = Math.round(img.height * entry.cropRect.sy);
+      sw = Math.max(1, Math.round(img.width * entry.cropRect.sw));
+      sh = Math.max(1, Math.round(img.height * entry.cropRect.sh));
+    }
+    var isCustomStretch = !!(entry.origW && (Math.abs(entry.w - entry.origW) > 0.05 || Math.abs(entry.h - entry.origH) > 0.05));
+    var finalW = drawW, finalH = drawH;
+    if (!isCustomStretch && !entry.cropRect) {
+      var scale = (activeFit === 'cover') ? Math.max(drawW / sw, drawH / sh) : Math.min(drawW / sw, drawH / sh);
+      finalW = sw * scale; finalH = sh * scale;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, -finalW / 2, -finalH / 2, finalW, finalH);
+
     ctx.restore();
 
     if (lineStyle !== 'none') {
@@ -1426,7 +1523,7 @@ async function buildNativePdfBlob(layout, dpi) {
       if (it.img) {
         var embeddedImg = null;
 
-        if (dpi >= 1200) {
+              if (dpi >= 1200 && !it.cropRect) {
           embeddedImg = rawEmbedCache.get(it.img);
           if (!embeddedImg) {
             var fmt = detectImageFormat(it.rawBytes, it.mime);
@@ -1441,7 +1538,19 @@ async function buildNativePdfBlob(layout, dpi) {
             rawEmbedCache.set(it.img, embeddedImg);
           }
         } else {
-          var scaledBytes = await renderScaledJpgBytes(it.img, it.w, it.h, !!it.rotated, dpi);
+          var scaledBytes;
+      if (it.cropRect) {
+        var iw = it.img.naturalWidth || it.img.width, ih = it.img.naturalHeight || it.img.height;
+        var sx = Math.round(iw * it.cropRect.sx), sy = Math.round(ih * it.cropRect.sy);
+        var sw = Math.max(1, Math.round(iw * it.cropRect.sw)), sh = Math.max(1, Math.round(ih * it.cropRect.sh));
+        var cc = document.createElement('canvas'); cc.width = sw; cc.height = sh;
+        var ccx = cc.getContext('2d'); ccx.imageSmoothingEnabled = true; ccx.imageSmoothingQuality = 'high';
+        ccx.drawImage(it.img, sx, sy, sw, sh, 0, 0, sw, sh);
+        scaledBytes = await renderScaledJpgBytes(cc, it.w, it.h, !!it.rotated, dpi);
+      } else {
+        scaledBytes = await renderScaledJpgBytes(it.img, it.w, it.h, !!it.rotated, dpi);
+      }
+
           embeddedImg = await pdfDoc.embedJpg(scaledBytes);
         }
 
@@ -1453,6 +1562,8 @@ async function buildNativePdfBlob(layout, dpi) {
         var boxRatio = wPt / hPt;
 
         var drawW = wPt, drawH = hPt, drawX = xPt, drawY = yPt;
+              var isCustomStretch = !!(it.origW && (Math.abs(it.w - it.origW) > 0.05 || Math.abs(it.h - it.origH) > 0.05));
+      if (!isCustomStretch && !it.cropRect) {
         if (activeFit === 'contain') {
           if (natRatio > boxRatio) {
             drawH = wPt / natRatio;
@@ -1470,6 +1581,8 @@ async function buildNativePdfBlob(layout, dpi) {
             drawY = yPt - (drawH - hPt) / 2;
           }
         }
+      }
+
 
         page.pushOperators(
           PDFLib.pushGraphicsState(),
