@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sistema de Impresión Pro</title>
+<link rel="apple-touch-icon" href="icono.png">
+<link rel="icon" type="image/png" href="icono.png">
 <style>
   :root {
     --primary: #0071e3; --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --subtext: #48484a;
@@ -208,39 +210,40 @@
         <h3>2. Medida Requerida y Ajuste General</h3>
               <div style="margin-bottom: 14px;">
         <label style="font-size: 0.78rem; margin-bottom: 6px; display: block;">Ajuste Rápido por Hoja (Calcula medidas según el papel elegido):</label>
-        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;">
-          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(1)">📄 Hoja Completa (1x)</button>
-          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(2)">🌗 Media Hoja (2x)</button>
-          <button type="button" class="btn-outline" style="padding: 9px 6px; font-size: 0.78rem; justify-content: center;" onclick="aplicarMedidaRapidaHoja(4)">🪟 Cuarto de Hoja (4x)</button>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: stretch;">
+          <button type="button" class="btn-outline" style="padding:8px 4px; font-size:0.74rem; flex-direction:column; text-align:center; line-height:1.25; height:100%;" onclick="aplicarMedidaRapidaHoja(1)">📄<br>Hoja Completa (1x)</button>
+          <button type="button" class="btn-outline" style="padding:8px 4px; font-size:0.74rem; flex-direction:column; text-align:center; line-height:1.25; height:100%;" onclick="aplicarMedidaRapidaHoja(2)">🌗<br>Media Hoja (2x)</button>
+          <button type="button" class="btn-outline" style="padding:8px 4px; font-size:0.74rem; flex-direction:column; text-align:center; line-height:1.25; height:100%;" onclick="aplicarMedidaRapidaHoja(4)">田<br>Cuarto de Hoja (4x)</button>
         </div>
       </div>
-        <div class="grid-2">
-          <div><label>Ancho Foto (cm)</label><input type="number" id="photoW" value="6" step="0.1"></div>
-          <div><label>Alto Foto (cm)</label><input type="number" id="photoH" value="10" step="0.1"></div>
+      <div class="grid-2">
+        <div><label>Ancho Foto (cm)</label><input type="number" id="photoW" value="6" step="0.1"></div>
+        <div><label>Alto Foto (cm)</label><input type="number" id="photoH" value="10" step="0.1"></div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>Encuadre General</label>
+          <select id="fitMode">
+            <option value="cover">Rellenar (Recortar al centro)</option>
+            <option value="contain" selected>Foto completa (Espacio blanco)</option>
+          </select>
         </div>
-        <div class="grid-2">
-          <div>
-            <label>Encuadre General</label>
-            <select id="fitMode">
-              <option value="cover">Rellenar (Recortar al centro)</option>
-              <option value="contain">Foto completa (Espacio blanco)</option>
-            </select>
-          </div>
-          <div>
-            <label>Rotación Automática</label>
-            <select id="autoRotate">
-              <option value="auto">Automática (Máximo ahorro)</option>
-              <option value="none">Respetar original</option>
-            </select>
-          </div>
+        <div>
+          <label>Rotación Automática</label>
+          <select id="autoRotate">
+            <option value="auto">Automática (Máximo ahorro)</option>
+            <option value="none" selected>Respetar original</option>
+          </select>
         </div>
-        <div class="grid-2">
-          <div>
-            <label>Guías de Corte</label>
-            <select id="cutLineStyle">
-              <option value="dashed">Líneas punteadas</option>
-              <option value="solid">Líneas rectas continuas</option>
-              <option value="none">Sin líneas guía</option>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>Guías de Corte</label>
+          <select id="cutLineStyle">
+            <option value="dashed">Líneas punteadas</option>
+            <option value="solid">Líneas rectas continuas</option>
+            <option value="none" selected>Sin líneas guía</option>
+
             </select>
           </div>
           <div>
@@ -531,7 +534,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-              "var CACHE = 'imprenta-v11';",
+                    "var CACHE = 'imprenta-v12';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1595,15 +1598,16 @@ async function buildNativePdfBlob(layout, dpi) {
           PDFLib.endPath()
         );
 
-        if (it.rotated) {
-          page.drawImage(embeddedImg, {
-            x: drawX + drawW,
-            y: drawY,
-            width: drawH,
-            height: drawW,
-            rotate: PDFLib.degrees(90)
-          });
-        } else {
+              if (it.rotated) {
+        page.drawImage(embeddedImg, {
+          x: drawX,
+          y: drawY + drawH,
+          width: drawH,
+          height: drawW,
+          rotate: PDFLib.degrees(-90)
+        });
+      } else {
+
           page.drawImage(embeddedImg, {
             x: drawX,
             y: drawY,
@@ -2319,25 +2323,26 @@ document.getElementById('sendAuditWaBtn').onclick = function() {
     font-weight: 600;
     margin-top: 10px;
   }
-  .security-floating-bar {
-    position: fixed;
-    top: 58px;
-    right: 14px;
-    z-index: 99999;
-    display: flex;
-    gap: 8px;
-  }
-  .sec-float-btn {
-    background: #1d1d1f;
-    color: #fff;
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px;
-    padding: 8px 14px;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-  }
+ .security-floating-bar {
+  position: fixed;
+  bottom: 10px;
+  left: 10px;
+  z-index: 99999;
+  display: flex;
+  gap: 6px;
+}
+.sec-float-btn {
+  background: rgba(29,29,31,0.88);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+}
+
   @media print {
     #pinLockScreen, .security-floating-bar { display: none !important; }
   }
