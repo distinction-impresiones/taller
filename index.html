@@ -335,38 +335,35 @@
     <div class="mesa-desktop-grid">
       <div class="canvas-wrapper" id="previewContainer"></div>
       <div class="mesa-desktop-side">
-        <div class="studio-toolbar">
-          <span style="font-size:12px; font-weight:700; color:var(--subtext);">👆 Toca y arrastra cualquier foto para moverla libremente o encimarla</span>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <label style="margin:0; font-size:11px;">Zoom:</label>
-            <button type="button" class="studio-btn" id="zoomOutBtn">➖</button>
-            <span id="zoomLevelLabel" style="font-size:12px; font-weight:800; min-width:38px; text-align:center;">100%</span>
-            <button type="button" class="studio-btn" id="zoomInBtn">➕</button>
+                <div class="studio-toolbar" style="padding:6px 10px; margin:8px 0 4px 0; justify-content:center;">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <label style="margin:0; font-size:12px; font-weight:700;">Zoom:</label>
+            <button type="button" class="studio-btn" id="zoomOutBtn" style="padding:4px 10px;">➖</button>
+            <span id="zoomLevelLabel" style="font-size:12px; font-weight:800; min-width:40px; text-align:center;">100%</span>
+            <button type="button" class="studio-btn" id="zoomInBtn" style="padding:4px 10px;">➕</button>
           </div>
         </div>
 
-
         <!-- Barra Flotante de Edición de Imagen Seleccionada -->
-        <div id="floatingItemBar" class="floating-item-bar">
+        <div id="floatingItemBar" class="floating-item-bar" style="margin-top:4px;">
           <span id="selectedItemTitle" style="font-size:12px; font-weight:800; color:var(--primary); width:100%; text-align:center;">Imagen seleccionada</span>
           <button type="button" class="studio-btn" id="layerFrontBtn" title="Traer al frente">⬆️ Al frente</button>
           <button type="button" class="studio-btn" id="layerBackBtn" title="Enviar al fondo">⬇️ Al fondo</button>
           <button type="button" class="studio-btn" id="itemRotateBtn" title="Rotar 90 grados">↻ Rotar</button>
-          <button type="button" class="studio-btn" id="itemScaleDownBtn" title="Reducir 5%">➖ Achicar</button>
-          <button type="button" class="studio-btn" id="itemScaleUpBtn" title="Ampliar 5%">➕ Agrandar</button>
+          <button type="button" class="studio-btn" id="itemScaleDownBtn" title="Reducir 5%" style="background:rgba(255,59,48,0.12); border-color:rgba(255,59,48,0.4); color:#d92d20;">➖ Achicar</button>
+          <button type="button" class="studio-btn" id="itemScaleUpBtn" title="Ampliar 5%" style="background:rgba(52,199,89,0.14); border-color:rgba(52,199,89,0.45); color:#15803d;">➕ Agrandar</button>
           <button type="button" class="studio-btn" id="nudgeUpBtn">↑</button>
           <button type="button" class="studio-btn" id="nudgeDownBtn">↓</button>
           <button type="button" class="studio-btn" id="nudgeLeftBtn">←</button>
-                    <button type="button" class="studio-btn" id="nudgeRightBtn">→</button>
+          <button type="button" class="studio-btn" id="nudgeRightBtn">→</button>
           <div style="width:100%; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:6px; padding-top:6px; border-top:1px dashed var(--border);">
             <button type="button" class="studio-btn" id="trimWhiteBtn" style="background:rgba(0,113,227,0.12); border-color:var(--primary); color:var(--primary);">✂️ Quitar blanco</button>
-            <button type="button" class="studio-btn" id="stretchWDownBtn">↔ -Ancho</button>
-            <button type="button" class="studio-btn" id="stretchWUpBtn">↔ +Ancho</button>
-            <button type="button" class="studio-btn" id="stretchHDownBtn">↕ -Alto</button>
-            <button type="button" class="studio-btn" id="stretchHUpBtn">↕ +Alto</button>
+            <button type="button" class="studio-btn" id="stretchWDownBtn" style="background:rgba(255,59,48,0.12); border-color:rgba(255,59,48,0.4); color:#d92d20;">↔️ -Ancho</button>
+            <button type="button" class="studio-btn" id="stretchWUpBtn" style="background:rgba(52,199,89,0.14); border-color:rgba(52,199,89,0.45); color:#15803d;">↔️ +Ancho</button>
+            <button type="button" class="studio-btn" id="stretchHDownBtn" style="background:rgba(255,59,48,0.12); border-color:rgba(255,59,48,0.4); color:#d92d20;">↕️ -Alto</button>
+            <button type="button" class="studio-btn" id="stretchHUpBtn" style="background:rgba(52,199,89,0.14); border-color:rgba(52,199,89,0.45); color:#15803d;">↕️ +Alto</button>
             <button type="button" class="studio-btn" id="resetItemEditBtn">↺ Original</button>
           </div>
-
         </div>
 
       </div>
@@ -576,7 +573,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-                    "var CACHE = 'imprenta-v13';",
+                    "var CACHE = 'imprenta-v14';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1207,9 +1204,10 @@ function attachCanvasDragEvents(canvas, pageIndex) {
   canvas.addEventListener('mousedown', onStart);
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onEnd);
-  canvas.addEventListener('touchstart', onStart, { passive: false });
-  canvas.addEventListener('touchmove', onMove, { passive: false });
-  canvas.addEventListener('touchend', onEnd);
+    canvas.addEventListener('touchstart', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onStart(ev); }, { passive: false });
+  canvas.addEventListener('touchmove', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onMove(ev); }, { passive: false });
+  canvas.addEventListener('touchend', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onEnd(ev); });
+
 }
 
 function redrawSingleSheet(targetCanvas, pageIndex) {
