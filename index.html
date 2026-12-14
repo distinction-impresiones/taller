@@ -573,7 +573,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-                    "var CACHE = 'imprenta-v14';",
+                    "var CACHE = 'imprenta-v15';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -1264,8 +1264,10 @@ document.getElementById('layerBackBtn').onclick = function() {
 document.getElementById('itemRotateBtn').onclick = function() {
   mutateSelectedItem(function(items, idx) {
     var it = items.at(idx);
+    var cur = (typeof it.rotDeg === 'number') ? it.rotDeg : (it.rotated ? 90 : 0);
+    it.rotDeg = (cur + 90) % 360;
     var tmp = it.w; it.w = it.h; it.h = tmp;
-    it.rotated = !it.rotated;
+    it.rotated = (it.rotDeg === 90 || it.rotDeg === 270);
   });
 };
 document.getElementById('itemScaleUpBtn').onclick = function() {
@@ -1318,8 +1320,11 @@ document.getElementById('resetItemEditBtn').onclick = function() {
   mutateSelectedItem(function(items, idx) {
     var it = items.at(idx);
     if (it.origW && it.origH) { it.w = it.origW; it.h = it.origH; }
+    it.rotDeg = 0;
+    it.rotated = false;
     delete it.cropRect;
   });
+};
 };
 document.getElementById('trimWhiteBtn').onclick = function() {
   mutateSelectedItem(function(items, idx) {
@@ -1394,7 +1399,9 @@ function renderSheetCanvas(pageItems, layout, pxPerMm, addWatermark, pageIndex) 
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
     var drawW = w, drawH = h;
     ctx.translate(x + w / 2, y + h / 2);
-    if (entry.rotated) { ctx.rotate(Math.PI / 2); drawW = h; drawH = w; }
+         var rotDegView = (typeof entry.rotDeg === 'number') ? entry.rotDeg : (entry.rotated ? 90 : 0);
+      if (rotDegView) { ctx.rotate(rotDegView * Math.PI / 180); }
+      if (rotDegView === 90 || rotDegView === 270) { drawW = h; drawH = w; }
         var sx = 0, sy = 0, sw = img.width, sh = img.height;
     if (entry.cropRect) {
       sx = Math.round(img.width * entry.cropRect.sx);
@@ -1638,7 +1645,8 @@ async function buildNativePdfBlob(layout, dpi) {
           PDFLib.endPath()
         );
 
-              if (it.rotated) {
+                    var rotDegPdf = (typeof it.rotDeg === 'number') ? it.rotDeg : (it.rotated ? 90 : 0);
+      if (rotDegPdf === 90) {
         page.drawImage(embeddedImg, {
           x: drawX,
           y: drawY + drawH,
@@ -1646,15 +1654,31 @@ async function buildNativePdfBlob(layout, dpi) {
           height: drawW,
           rotate: PDFLib.degrees(-90)
         });
+      } else if (rotDegPdf === 180) {
+        page.drawImage(embeddedImg, {
+          x: drawX + drawW,
+          y: drawY + drawH,
+          width: drawW,
+          height: drawH,
+          rotate: PDFLib.degrees(180)
+        });
+      } else if (rotDegPdf === 270) {
+        page.drawImage(embeddedImg, {
+          x: drawX + drawW,
+          y: drawY,
+          width: drawH,
+          height: drawW,
+          rotate: PDFLib.degrees(90)
+        });
       } else {
+        page.drawImage(embeddedImg, {
+          x: drawX,
+          y: drawY,
+          width: drawW,
+          height: drawH
+        });
+      }
 
-          page.drawImage(embeddedImg, {
-            x: drawX,
-            y: drawY,
-            width: drawW,
-            height: drawH
-          });
-        }
 
         page.pushOperators(PDFLib.popGraphicsState());
       }
