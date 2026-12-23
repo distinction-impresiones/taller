@@ -149,13 +149,22 @@
     gap: 14px;
     align-items: start;
   }
-  .mesa-desktop-grid > .canvas-wrapper {
-    grid-column: 1;
-    grid-row: 1;
-    min-height: 76vh;
-    max-height: 82vh;
-    margin: 0 !important;
-  }
+       .mesa-desktop-grid > .canvas-wrapper {
+        grid-column: 1;
+        grid-row: 1;
+        min-height: 76vh;
+        max-height: 82vh;
+        margin: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: auto !important;
+      }
+      #previewSection.fullscreen-mode .mesa-desktop-grid > .canvas-wrapper {
+        height: calc(100vh - 86px) !important;
+        max-height: calc(100vh - 86px) !important;
+        overflow-y: auto !important;
+        overflow-x: auto !important;
+      }
+
   .mesa-desktop-side {
     grid-column: 2;
     grid-row: 1;
@@ -335,14 +344,17 @@
     <div class="mesa-desktop-grid">
       <div class="canvas-wrapper" id="previewContainer"></div>
       <div class="mesa-desktop-side">
-                <div class="studio-toolbar" style="padding:6px 10px; margin:8px 0 4px 0; justify-content:center;">
+                       <div class="studio-toolbar" style="padding:6px 10px; margin:8px 0 4px 0; justify-content:center; gap:10px; flex-wrap:wrap;">
           <div style="display:flex; gap:8px; align-items:center;">
             <label style="margin:0; font-size:12px; font-weight:700;">Zoom:</label>
             <button type="button" class="studio-btn" id="zoomOutBtn" style="padding:4px 10px;">➖</button>
             <span id="zoomLevelLabel" style="font-size:12px; font-weight:800; min-width:40px; text-align:center;">100%</span>
             <button type="button" class="studio-btn" id="zoomInBtn" style="padding:4px 10px;">➕</button>
           </div>
+          <button type="button" class="studio-btn studio-btn-primary" id="studioAddPhotoBtn" style="padding:5px 10px; font-size:11px;" title="Agregar fotos sin desacomodar la mesa">➕ Foto</button>
+          <input type="file" id="studioAddPhotoInput" accept="image/*" multiple style="display:none;">
         </div>
+
 
         <!-- Barra Flotante de Edición de Imagen Seleccionada -->
         <div id="floatingItemBar" class="floating-item-bar" style="margin-top:4px;">
@@ -573,7 +585,7 @@ ensurePdfLibEngine().catch(function() {});
 // 1. MODO OFFLINE (SERVICE WORKER)
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   var swCode = [
-                    "var CACHE = 'imprenta-v15';",
+                    "var CACHE = 'imprenta-v16';",
     "self.addEventListener('install', function(e) { e.waitUntil(caches.open(CACHE).then(function(c) { return c.addAll(['./', 'index.html', 'https://jsdelivr.net']); })); self.skipWaiting(); });",
     "self.addEventListener('activate', function(e) { e.waitUntil(caches.keys().then(function(keys) { return Promise.all(keys.filter(function(k) { return k !== CACHE; }).map(function(k) { return caches.delete(k); })); }).then(function() { return self.clients.claim(); })); });",
     "self.addEventListener('fetch', function(e) { if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request).then(function(res) { if (res && res.status === 200) { var cl = res.clone(); caches.open(CACHE).then(function(c) { c.put(e.request, cl); }); } return res; }).catch(function() { return caches.match(e.request); })); });"
@@ -850,30 +862,57 @@ fileInput.onchange = function() {
   }
 };
 
-function readOneFile(file) {
-  var url = URL.createObjectURL(file);
-  var img = new Image();
-  file.arrayBuffer().then(function(rawBuf) {
-    img.onload = function() {
-      uploadedPhotos.push({
-        id: Date.now() + Math.random(),
-        name: file.name,
-        mime: file.type || '',
-        rawBytes: new Uint8Array(rawBuf),
-        src: url,
-        img: img,
-        copies: 1,
-        fitOverride: 'default',
-        customW: null,
-        customH: null
+    function readOneFile(file, onReadyCallback) {
+      var url = URL.createObjectURL(file);
+      var rawImg = new Image();
+      file.arrayBuffer().then(function(rawBuf) {
+        rawImg.onload = function() {
+          var MAX_PROXY = 900;
+          var w = rawImg.naturalWidth || rawImg.width || 800;
+          var h = rawImg.naturalHeight || rawImg.height || 800;
+          var scale = Math.min(1, MAX_PROXY / Math.max(w, h));
+          var pw = Math.max(1, Math.round(w * scale));
+          var ph = Math.max(1, Math.round(h * scale));
+          var c = document.createElement('canvas');
+          c.width = pw;
+          c.height = ph;
+          var cx = c.getContext('2d');
+          cx.drawImage(rawImg, 0, 0, pw, ph);
+          var proxyUrl = c.toDataURL('image/jpeg', 0.86);
+          c.width = 0; c.height = 0;
+          URL.revokeObjectURL(url);
+          var proxyImg = new Image();
+          proxyImg.onload = function() {
+            var photoObj = {
+              id: Date.now() + Math.random(),
+              name: file.name,
+              mime: file.type || '',
+              rawBytes: new Uint8Array(rawBuf),
+              src: proxyUrl,
+              img: proxyImg,
+              origW: w,
+              origH: h,
+              copies: 1,
+              fitOverride: 'default',
+              customW: null,
+              customH: null,
+              placedInStudio: false
+            };
+            uploadedPhotos.push(photoObj);
+            countLabel.style.color = '#34c759';
+            renderPhotoList();
+            if (typeof onReadyCallback === 'function') onReadyCallback(photoObj);
+          };
+          proxyImg.src = proxyUrl;
+        };
+        rawImg.onerror = function() {
+          URL.revokeObjectURL(url);
+          alert('No se pudo cargar: ' + file.name + ' (usa JPG o PNG)');
+        };
+        rawImg.src = url;
       });
-      countLabel.style.color = '#34c759';
-      renderPhotoList();
-    };
-    img.onerror = function() { alert('No se pudo cargar: ' + file.name + ' (usa JPG o PNG)'); };
-    img.src = url;
-  });
-}
+    }
+
 
 document.getElementById('paperSize').onchange = function() {
   document.getElementById('customPaperBox').style.display = (this.value === 'custom') ? 'grid' : 'none';
@@ -1056,58 +1095,215 @@ function calculateBestGrid(paperW, paperH, margin, gap, itemW, itemH, allowRotat
   return { cols: normal.cols, rows: normal.rows, total: normal.total, rotated: false, cellW: itemW, cellH: itemH };
 }
 
-document.getElementById('calcBtn').onclick = function() {
-  if (uploadedPhotos.length === 0) { alert("Primero selecciona las imágenes."); return; }
-  var paper = getPaperDimensions('paperSize', 'customPaperW', 'customPaperH');
-  var margin = parseFloat(document.getElementById('pageMargin').value) || 0;
-  var gap = parseFloat(document.getElementById('gapMargin').value) || 0;
-  var defWCm = parseFloat(document.getElementById('photoW').value) || 6;
-  var defHCm = parseFloat(document.getElementById('photoH').value) || 10;
-  var allowRotate = document.getElementById('autoRotate').value;
+    var hasManualStudioEdits = false;
 
-   var queue = new Array(), hasCustomSizes = false;
-  for (var i = 0; i < uploadedPhotos.length; i++) {
-    var p = uploadedPhotos.at(i);
-    var useW = p.customW || defWCm, useH = p.customH || defHCm;
-    if (p.customW && p.customH) hasCustomSizes = true;
-    for (var c = 0; c < p.copies; c++) {
-      queue.push({ img: p.img, rawBytes: p.rawBytes, mime: p.mime, name: p.name, fitOverride: p.fitOverride, wMm: useW * 10, hMm: useH * 10 });
+    function saveStudioDraftDB() {
+      try {
+        if (!currentLayout || !currentLayout.pages || currentLayout.pages.length === 0) return;
+        var req = indexedDB.open('ImprentaStudioBackupDB', 1);
+        req.onupgradeneeded = function(e) {
+          e.target.result.createObjectStore('drafts');
+        };
+        req.onsuccess = function(e) {
+          var db = e.target.result;
+          var tx = db.transaction('drafts', 'readwrite');
+          var serializedPages = currentLayout.pages.map(function(pg) {
+            return pg.map(function(it) {
+              return {
+                x: it.x, y: it.y, w: it.w, h: it.h,
+                name: it.name, mime: it.mime, rawBytes: it.rawBytes,
+                src: it.img ? it.img.src : '',
+                rotDeg: it.rotDeg || 0,
+                trimWhite: !!it.trimWhite,
+                cropRect: it.cropRect || null
+              };
+            });
+          });
+          tx.objectStore('drafts').put({
+            paper: currentLayout.paper,
+            margin: currentLayout.margin,
+            gap: currentLayout.gap,
+            sizeText: currentLayout.sizeText,
+            pages: serializedPages,
+            savedAt: Date.now()
+          }, 'activeDraft');
+        };
+      } catch (err) {}
     }
-  }
 
-  var packed = packMixedItemsIntoPages(queue, paper.w, paper.h, margin, gap, allowRotate);
-  if (packed.error) { alert(packed.error); return; }
-  var pages = packed.pages;
+    function clearStudioDraftDB() {
+      try {
+        var req = indexedDB.open('ImprentaStudioBackupDB', 1);
+        req.onsuccess = function(e) {
+          var db = e.target.result;
+          if (db.objectStoreNames.contains('drafts')) {
+            db.transaction('drafts', 'readwrite').objectStore('drafts').delete('activeDraft');
+          }
+        };
+      } catch (err) {}
+    }
 
-  for (var pgIdx = 0; pgIdx < pages.length; pgIdx++) {
-    var pgArr = pages.at(pgIdx);
-    for (var itIdx = 0; itIdx < pgArr.length; itIdx++) {
-      var placed = pgArr.at(itIdx);
-      for (var s = 0; s < queue.length; s++) {
-        if (queue.at(s).img === placed.img && !placed.rawBytes) {
-          placed.rawBytes = queue.at(s).rawBytes;
-          placed.mime = queue.at(s).mime;
-          placed.name = queue.at(s).name;
-          break;
+    function refreshStudioStats() {
+      if (!currentLayout) return;
+      var total = 0;
+      for (var p = 0; p < currentLayout.pages.length; p++) total += currentLayout.pages[p].length;
+      currentLayout.totalPhotos = total;
+      document.getElementById('statsBox').innerHTML =
+        '<strong>Resumen de Imposición:</strong><br>' +
+        '• Total fotos: <strong>' + total + '</strong> | Formato: <strong>' + currentLayout.paper.label + '</strong><br>' +
+        '• Medidas: <strong>' + currentLayout.sizeText + '</strong> | Hojas necesarias: <strong>' + currentLayout.pages.length + '</strong>';
+    }
+
+    function appendPhotosToExistingStudio(photoList) {
+      if (!currentLayout || !photoList || photoList.length === 0) return;
+      var defWCm = parseFloat(document.getElementById('photoW').value) || 6;
+      var defHCm = parseFloat(document.getElementById('photoH').value) || 10;
+      var paper = currentLayout.paper;
+      var margin = currentLayout.margin;
+      var gap = currentLayout.gap;
+
+      for (var i = 0; i < photoList.length; i++) {
+        var p = photoList[i];
+        var useW = (p.customW || defWCm) * 10;
+        var useH = (p.customH || defHCm) * 10;
+        var copies = p.copies || 1;
+
+        for (var c = 0; c < copies; c++) {
+          var placedOk = false;
+          for (var pgIdx = 0; pgIdx < currentLayout.pages.length && !placedOk; pgIdx++) {
+            var pg = currentLayout.pages[pgIdx];
+            for (var yy = margin; yy + useH <= paper.h - margin + 0.1 && !placedOk; yy += Math.max(5, useH + gap)) {
+              for (var xx = margin; xx + useW <= paper.w - margin + 0.1 && !placedOk; xx += Math.max(5, useW + gap)) {
+                var overlaps = false;
+                for (var k = 0; k < pg.length; k++) {
+                  var ex = pg[k];
+                  if (xx < ex.x + ex.w + gap - 0.5 && xx + useW + gap - 0.5 > ex.x &&
+                      yy < ex.y + ex.h + gap - 0.5 && yy + useH + gap - 0.5 > ex.y) {
+                    overlaps = true;
+                    break;
+                  }
+                }
+                if (!overlaps) {
+                  pg.push({ img: p.img, rawBytes: p.rawBytes, mime: p.mime, name: p.name, x: xx, y: yy, w: useW, h: useH });
+                  placedOk = true;
+                }
+              }
+            }
+          }
+          if (!placedOk) {
+            currentLayout.pages.push([{ img: p.img, rawBytes: p.rawBytes, mime: p.mime, name: p.name, x: margin, y: margin, w: useW, h: useH }]);
+          }
+        }
+        p.placedInStudio = true;
+      }
+      hasManualStudioEdits = true;
+      refreshStudioStats();
+      rebuildInteractivePreview();
+      saveStudioDraftDB();
+    }
+
+    document.getElementById('studioAddPhotoBtn').onclick = function() {
+      document.getElementById('studioAddPhotoInput').click();
+    };
+
+    document.getElementById('studioAddPhotoInput').onchange = function() {
+      var files = this.files;
+      if (!files || files.length === 0) return;
+      var pending = files.length;
+      var newlyLoaded = [];
+      for (var i = 0; i < files.length; i++) {
+        readOneFile(files.item(i), function(photoObj) {
+          newlyLoaded.push(photoObj);
+          pending--;
+          if (pending <= 0) {
+            appendPhotosToExistingStudio(newlyLoaded);
+          }
+        });
+      }
+      this.value = '';
+    };
+
+    document.getElementById('calcBtn').onclick = function() {
+      if (uploadedPhotos.length === 0) { alert('Primero selecciona las imágenes.'); return; }
+
+      var unplacedPhotos = uploadedPhotos.filter(function(p) { return !p.placedInStudio; });
+
+      if (currentLayout && hasManualStudioEdits) {
+        if (unplacedPhotos.length > 0) {
+          var addOnly = confirm(
+            'Tienes ajustes manuales en la mesa y ' + unplacedPhotos.length + ' foto(s) nueva(s).\n\n' +
+            '• ACEPTAR: Agregar SOLO las fotos nuevas sin desacomodar tu trabajo actual.\n' +
+            '• CANCELAR: Reiniciar TODAS las imágenes a sus medidas originales de la lista.'
+          );
+          if (addOnly) {
+            appendPhotosToExistingStudio(unplacedPhotos);
+            document.getElementById('previewSection').style.display = 'block';
+            document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+            return;
+          }
+        } else {
+          var resetAll = confirm(
+            'Tienes ajustes manuales en la mesa.\n\n' +
+            '• ACEPTAR: Restablecer TODAS las imágenes a sus medidas originales de la lista.\n' +
+            '• CANCELAR: Conservar tu mesa actual intacta.'
+          );
+          if (!resetAll) return;
         }
       }
-    }
-  }
 
-  var sizeDesc = hasCustomSizes ? (defWCm + 'x' + defHCm + 'cm + Medidas Mixtas') : (defWCm + 'x' + defHCm + 'cm');
-  currentLayout = { paper: paper, margin: margin, gap: gap, pages: pages, totalPhotos: queue.length, sizeText: sizeDesc };
-  selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
-  updateFloatingItemBar();
+      var paper = getPaperDimensions('paperSize', 'customPaperW', 'customPaperH');
+      var margin = parseFloat(document.getElementById('pageMargin').value) || 0;
+      var gap = parseFloat(document.getElementById('gapMargin').value) || 0;
+      var defWCm = parseFloat(document.getElementById('photoW').value) || 6;
+      var defHCm = parseFloat(document.getElementById('photoH').value) || 10;
+      var allowRotate = document.getElementById('autoRotate').value;
 
-  document.getElementById('statsBox').innerHTML =
-    '<strong>Resumen de Imposición:</strong><br>' +
-    '• Total fotos: <strong>' + queue.length + '</strong> | Formato: <strong>' + paper.label + '</strong><br>' +
-    '• Medidas: <strong>' + sizeDesc + '</strong> | Hojas necesarias: <strong>' + pages.length + '</strong>';
+      var queue = new Array(), hasCustomSizes = false;
+      for (var i = 0; i < uploadedPhotos.length; i++) {
+        var p = uploadedPhotos.at(i);
+        p.placedInStudio = true;
+        var useW = p.customW || defWCm, useH = p.customH || defHCm;
+        if (p.customW && p.customH) hasCustomSizes = true;
+        for (var c = 0; c < p.copies; c++) {
+          queue.push({ img: p.img, rawBytes: p.rawBytes, mime: p.mime, name: p.name, fitOverride: p.fitOverride, wMm: useW * 10, hMm: useH * 10 });
+        }
+      }
 
-  rebuildInteractivePreview();
-  document.getElementById('previewSection').style.display = 'block';
-  document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
-};
+      var packed = packMixedItemsIntoPages(queue, paper.w, paper.h, margin, gap, allowRotate);
+      if (packed.error) { alert(packed.error); return; }
+      var pages = packed.pages;
+
+      for (var pgIdx = 0; pgIdx < pages.length; pgIdx++) {
+        var pgArr = pages.at(pgIdx);
+        for (var itIdx = 0; itIdx < pgArr.length; itIdx++) {
+          var placed = pgArr.at(itIdx);
+          for (var s = 0; s < queue.length; s++) {
+            if (queue.at(s).img === placed.img && !placed.rawBytes) {
+              placed.rawBytes = queue.at(s).rawBytes;
+              placed.mime = queue.at(s).mime;
+              placed.name = queue.at(s).name;
+              break;
+            }
+          }
+        }
+      }
+
+      hasManualStudioEdits = false;
+      var sizeDesc = hasCustomSizes ? (defWCm + ' x ' + defHCm + ' cm + Medidas Mixtas') : (defWCm + ' x ' + defHCm + ' cm');
+      currentLayout = { paper: paper, margin: margin, gap: gap, pages: pages, totalPhotos: queue.length, sizeText: sizeDesc };
+      selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
+      updateFloatingItemBar();
+
+      document.getElementById('statsBox').innerHTML =
+        '<strong>Resumen de Imposición:</strong><br>' +
+        '• Total fotos: <strong>' + queue.length + '</strong> | Formato: <strong>' + paper.label + '</strong><br>' +
+        '• Medidas: <strong>' + sizeDesc + '</strong> | Hojas necesarias: <strong>' + pages.length + '</strong>';
+
+      rebuildInteractivePreview();
+      saveStudioDraftDB();
+      document.getElementById('previewSection').style.display = 'block';
+      document.getElementById('previewSection').scrollIntoView({ behavior: 'smooth' });
+    };
 
 var selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
 var studioZoomScale = 1.0;
@@ -1149,66 +1345,99 @@ function rebuildInteractivePreview() {
   updateFloatingItemBar();
 }
 
-function attachCanvasDragEvents(canvas, pageIndex) {
-  var dragging = false;
-  var dragOffsetX = 0, dragOffsetY = 0;
+    function attachCanvasDragEvents(canvas, pageIndex) {
+      var dragging = false;
+      var dragOffsetX = 0, dragOffsetY = 0;
 
-  function getPointerMm(ev) {
-    var rect = canvas.getBoundingClientRect();
-    var clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
-    var clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
-    var xMm = ((clientX - rect.left) / rect.width) * currentLayout.paper.w;
-    var yMm = ((clientY - rect.top) / rect.height) * currentLayout.paper.h;
-    return { x: xMm, y: yMm };
-  }
-
-  function onStart(ev) {
-    var pt = getPointerMm(ev);
-    var items = currentLayout.pages.at(pageIndex);
-    var hitIdx = -1;
-    for (var i = items.length - 1; i >= 0; i--) {
-      var it = items.at(i);
-      if (pt.x >= it.x && pt.x <= it.x + it.w && pt.y >= it.y && pt.y <= it.y + it.h) {
-        hitIdx = i;
-        break;
+      function getClientXY(ev) {
+        if (ev.touches && ev.touches.length > 0) return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+        if (ev.changedTouches && ev.changedTouches.length > 0) return { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY };
+        return { x: ev.clientX, y: ev.clientY };
       }
+
+      function getPointerMm(ev) {
+        var rect = canvas.getBoundingClientRect();
+        var cxy = getClientXY(ev);
+        var xMm = ((cxy.x - rect.left) / rect.width) * currentLayout.paper.w;
+        var yMm = ((cxy.y - rect.top) / rect.height) * currentLayout.paper.h;
+        return { x: xMm, y: yMm };
+      }
+
+      function onStart(ev) {
+        var pt = getPointerMm(ev);
+        var items = currentLayout.pages.at(pageIndex);
+        var hitIdx = -1;
+        for (var i = items.length - 1; i >= 0; i--) {
+          var it = items.at(i);
+          if (pt.x >= it.x && pt.x <= it.x + it.w && pt.y >= it.y && pt.y <= it.y + it.h) {
+            hitIdx = i;
+            break;
+          }
+        }
+        if (hitIdx >= 0) {
+          if (ev.cancelable) ev.preventDefault();
+          selectedStudioItem = { pageIdx: pageIndex, itemIdx: hitIdx };
+          var chosen = items.at(hitIdx);
+          dragging = true;
+          dragOffsetX = pt.x - chosen.x;
+          dragOffsetY = pt.y - chosen.y;
+          redrawSingleSheet(canvas, pageIndex);
+          updateFloatingItemBar();
+        } else {
+          selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
+          redrawSingleSheet(canvas, pageIndex);
+          updateFloatingItemBar();
+        }
+      }
+
+      function onMove(ev) {
+        if (!dragging || selectedStudioItem.pageIdx !== pageIndex || selectedStudioItem.itemIdx < 0) return;
+        if (ev.cancelable) ev.preventDefault();
+        var pt = getPointerMm(ev);
+        var it = currentLayout.pages.at(pageIndex).at(selectedStudioItem.itemIdx);
+        it.x = Math.max(0, Math.min(currentLayout.paper.w - it.w, pt.x - dragOffsetX));
+        it.y = Math.max(0, Math.min(currentLayout.paper.h - it.h, pt.y - dragOffsetY));
+        redrawSingleSheet(canvas, pageIndex);
+      }
+
+      function onEnd(ev) {
+        if (!dragging) return;
+        dragging = false;
+        hasManualStudioEdits = true;
+
+        var cxy = getClientXY(ev);
+        var allSheets = document.querySelectorAll('.interactive-sheet');
+        var targetPageIdx = -1;
+        for (var s = 0; s < allSheets.length; s++) {
+          var r = allSheets[s].getBoundingClientRect();
+          if (cxy.x >= r.left && cxy.x <= r.right && cxy.y >= r.top && cxy.y <= r.bottom) {
+            targetPageIdx = s;
+            break;
+          }
+        }
+
+        if (targetPageIdx >= 0 && targetPageIdx !== pageIndex && selectedStudioItem.itemIdx >= 0) {
+          var movedItem = currentLayout.pages[pageIndex].splice(selectedStudioItem.itemIdx, 1)[0];
+          var targetRect = allSheets[targetPageIdx].getBoundingClientRect();
+          var newX = ((cxy.x - targetRect.left) / targetRect.width) * currentLayout.paper.w - dragOffsetX;
+          var newY = ((cxy.y - targetRect.top) / targetRect.height) * currentLayout.paper.h - dragOffsetY;
+          movedItem.x = Math.max(0, Math.min(currentLayout.paper.w - movedItem.w, newX));
+          movedItem.y = Math.max(0, Math.min(currentLayout.paper.h - movedItem.h, newY));
+          currentLayout.pages[targetPageIdx].push(movedItem);
+          selectedStudioItem = { pageIdx: targetPageIdx, itemIdx: currentLayout.pages[targetPageIdx].length - 1 };
+          refreshStudioStats();
+          rebuildInteractivePreview();
+        }
+        saveStudioDraftDB();
+      }
+
+      canvas.addEventListener('mousedown', onStart);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+      canvas.addEventListener('touchstart', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onStart(ev); }, { passive: false });
+      canvas.addEventListener('touchmove', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onMove(ev); }, { passive: false });
+      canvas.addEventListener('touchend', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onEnd(ev); });
     }
-    if (hitIdx >= 0) {
-      if (ev.cancelable) ev.preventDefault();
-      selectedStudioItem = { pageIdx: pageIndex, itemIdx: hitIdx };
-      var chosen = items.at(hitIdx);
-      dragging = true;
-      dragOffsetX = pt.x - chosen.x;
-      dragOffsetY = pt.y - chosen.y;
-      redrawSingleSheet(canvas, pageIndex);
-      updateFloatingItemBar();
-    } else {
-      selectedStudioItem = { pageIdx: -1, itemIdx: -1 };
-      redrawSingleSheet(canvas, pageIndex);
-      updateFloatingItemBar();
-    }
-  }
-
-  function onMove(ev) {
-    if (!dragging || selectedStudioItem.pageIdx !== pageIndex || selectedStudioItem.itemIdx < 0) return;
-    if (ev.cancelable) ev.preventDefault();
-    var pt = getPointerMm(ev);
-    var it = currentLayout.pages.at(pageIndex).at(selectedStudioItem.itemIdx);
-    it.x = Math.max(0, Math.min(currentLayout.paper.w - it.w, pt.x - dragOffsetX));
-    it.y = Math.max(0, Math.min(currentLayout.paper.h - it.h, pt.y - dragOffsetY));
-    redrawSingleSheet(canvas, pageIndex);
-  }
-
-  function onEnd() { dragging = false; }
-
-  canvas.addEventListener('mousedown', onStart);
-  window.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onEnd);
-    canvas.addEventListener('touchstart', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onStart(ev); }, { passive: false });
-  canvas.addEventListener('touchmove', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onMove(ev); }, { passive: false });
-  canvas.addEventListener('touchend', function(ev) { if (document.body.classList.contains('studio-fullscreen')) onEnd(ev); });
-
-}
 
 function redrawSingleSheet(targetCanvas, pageIndex) {
   var fresh = renderSheetCanvas(currentLayout.pages.at(pageIndex), currentLayout, 4, false, pageIndex);
@@ -1235,13 +1464,76 @@ document.getElementById('zoomOutBtn').onclick = function() {
   rebuildInteractivePreview();
 };
 
-function mutateSelectedItem(fn) {
-  if (!currentLayout || selectedStudioItem.pageIdx < 0 || selectedStudioItem.itemIdx < 0) return;
-  var items = currentLayout.pages.at(selectedStudioItem.pageIdx);
-  var idx = selectedStudioItem.itemIdx;
-  fn(items, idx);
-  rebuildInteractivePreview();
-}
+    function mutateSelectedItem(fn) {
+      if (!currentLayout || selectedStudioItem.pageIdx < 0 || selectedStudioItem.itemIdx < 0) return;
+      var items = currentLayout.pages.at(selectedStudioItem.pageIdx);
+      var idx = selectedStudioItem.itemIdx;
+      fn(items, idx);
+      hasManualStudioEdits = true;
+      rebuildInteractivePreview();
+      saveStudioDraftDB();
+    }
+
+    (function checkAutoRestoreStudioDraft() {
+      try {
+        var req = indexedDB.open('ImprentaStudioBackupDB', 1);
+        req.onupgradeneeded = function(e) {
+          e.target.result.createObjectStore('drafts');
+        };
+        req.onsuccess = function(e) {
+          var db = e.target.result;
+          if (!db.objectStoreNames.contains('drafts')) return;
+          var tx = db.transaction('drafts', 'readonly');
+          var getReq = tx.objectStore('drafts').get('activeDraft');
+          getReq.onsuccess = function() {
+            var draft = getReq.result;
+            if (!draft || !draft.pages || draft.pages.length === 0) return;
+            if (!confirm('Se encontró un trabajo sin terminar en la mesa de trabajo. ¿Deseas restaurarlo exactamente como lo dejaste?')) {
+              clearStudioDraftDB();
+              return;
+            }
+            var rebuiltPages = [];
+            var pendingImgs = 0;
+            var totalItems = 0;
+            draft.pages.forEach(function(pg, pIdx) {
+              rebuiltPages[pIdx] = [];
+              pg.forEach(function(it, iIdx) {
+                totalItems++;
+                pendingImgs++;
+                var im = new Image();
+                im.onload = function() {
+                  rebuiltPages[pIdx][iIdx] = {
+                    img: im,
+                    x: it.x, y: it.y, w: it.w, h: it.h,
+                    name: it.name, mime: it.mime, rawBytes: it.rawBytes,
+                    rotDeg: it.rotDeg || 0,
+                    rotated: (it.rotDeg === 90 || it.rotDeg === 270),
+                    trimWhite: !!it.trimWhite,
+                    cropRect: it.cropRect || null
+                  };
+                  pendingImgs--;
+                  if (pendingImgs <= 0) {
+                    currentLayout = {
+                      paper: draft.paper,
+                      margin: draft.margin,
+                      gap: draft.gap,
+                      pages: rebuiltPages,
+                      totalPhotos: totalItems,
+                      sizeText: draft.sizeText || 'Recuperado'
+                    };
+                    hasManualStudioEdits = true;
+                    refreshStudioStats();
+                    rebuildInteractivePreview();
+                    document.getElementById('previewSection').style.display = 'block';
+                  }
+                };
+                im.src = it.src;
+              });
+            });
+          };
+        };
+      } catch (err) {}
+    })();
 
 document.getElementById('layerFrontBtn').onclick = function() {
   mutateSelectedItem(function(items, idx) {
